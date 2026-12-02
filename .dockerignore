@@ -1,0 +1,8 @@
+data
+backups
+node_modules
+.git
+test
+vault
+graphify-out
+scripts

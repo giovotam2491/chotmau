@@ -1,0 +1,288 @@
+/* ==========================================================================
+   ChốtMẫu v15 — Review Flagship (/p/:token) & Executive Admin Console (/admin)
+   ========================================================================== */
+
+/* --- Review Page (/p/:token) — Mobile-First Zalo Experience --- */
+body.review-page-pad {
+  background: var(--cm-bg);
+}
+
+body.review-page-pad.has-mobile-bar {
+  padding-bottom: 94px;
+}
+
+#review-root {
+  max-width: 1200px;
+}
+
+.review-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.review-layout > * {
+  min-width: 0;
+}
+
+/* Dark Prepress Stage for Customer Touch Pinning */
+#review-artwork-stage {
+  background: var(--cm-stage-bg);
+  border: 1px solid var(--cm-line-2);
+  border-radius: 12px;
+  padding: 10px;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+#review-artwork-stage .page-tabs {
+  margin-bottom: 8px;
+}
+#review-artwork-stage .page-tab {
+  min-width: 44px;
+  min-height: 44px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #E2E8F0;
+}
+#review-artwork-stage .page-tab:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+}
+#review-artwork-stage .page-tab.active {
+  background: var(--cm-accent);
+  border-color: var(--cm-accent);
+  color: #FFFFFF;
+}
+
+#review-artwork-stage .artwork-tools-row {
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  color: #E2E8F0;
+}
+#review-artwork-stage .artwork-tools-row .text-muted {
+  color: #CBD5E1;
+}
+#review-artwork-stage .artwork-tools-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+#review-artwork-stage .zoom-bar {
+  background: rgba(9, 9, 11, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 2px 4px;
+  gap: 2px;
+}
+#review-artwork-stage .zoom-btn {
+  min-width: 38px;
+  min-height: 36px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  color: #CBD5E1;
+}
+#review-artwork-stage .zoom-btn:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.1);
+}
+#review-artwork-stage .zoom-btn.active {
+  background: var(--cm-accent);
+  color: #FFFFFF;
+}
+#review-artwork-stage .pin-toggle-btn {
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #F8FAFC;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+#review-artwork-stage .pin-toggle-btn.active {
+  background: var(--cm-accent);
+  border-color: var(--cm-accent);
+}
+@media (min-width: 768px) {
+  #review-artwork-stage .artwork-tools-group {
+    width: auto;
+    justify-content: flex-end;
+  }
+}
+#review-artwork-stage .crop-frame {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+}
+#review-artwork-stage .pin-marker {
+  min-width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+
+/* VietQR Deposit Card */
+.deposit-card {
+  background: var(--cm-surface);
+  border: 1px solid color-mix(in srgb, var(--cm-accent) 28%, transparent);
+  border-left: 3px solid var(--cm-accent);
+  border-radius: var(--cm-radius-lg);
+  padding: 16px;
+  margin-bottom: 16px;
+  box-shadow: var(--cm-shadow-card);
+}
+
+.deposit-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+/* Sticky Mobile Bottom Action Bar (Backdrop Blur + Safe Area) */
+#mobile-approve-bar,
+.mobile-approve-bar {
+  display: none;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: color-mix(in srgb, var(--cm-surface) 84%, transparent);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border-top: 1px solid var(--cm-line-2);
+  box-shadow: 0 -8px 28px -8px rgba(9, 9, 11, 0.16);
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  z-index: var(--z-bar);
+  gap: 10px;
+}
+#mobile-approve-bar.visible,
+.mobile-approve-bar.visible {
+  display: flex;
+}
+.mobile-approve-bar .btn {
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* --- Admin Console (/admin) --- */
+#admin-main {
+  max-width: 1240px;
+}
+
+#admin-login-box {
+  margin-top: 48px;
+}
+
+#admin-dashboard .stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+#admin-dashboard .stat-card {
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: var(--cm-shadow-xs);
+}
+#admin-dashboard .stat-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cm-ink-2);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+#admin-dashboard .stat-value {
+  font-size: 24px;
+  font-weight: 800;
+  margin-top: 4px;
+  line-height: 1.15;
+}
+#admin-dashboard .stat-value-sm {
+  font-size: clamp(18px, 2vw, 22px);
+}
+
+.adm-ws-card,
+.adm-req-card {
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  box-shadow: var(--cm-shadow-xs);
+  transition: border-color 140ms ease;
+}
+.adm-ws-card:hover,
+.adm-req-card:hover {
+  border-color: var(--cm-line-2);
+}
+.adm-req-card.is-pending {
+  border-left: 3px solid var(--cm-accent);
+}
+
+.adm-card-grid {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+#adm-ws-filter-tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+}
+#adm-ws-filter-tabs::-webkit-scrollbar {
+  display: none;
+}
+#adm-ws-filter-tabs .tab-btn {
+  flex: none;
+}
+
+/* --- Responsive Breakpoints --- */
+@media (min-width: 640px) {
+  .deposit-grid {
+    grid-template-columns: 192px 1fr;
+  }
+}
+
+@media (min-width: 768px) {
+  #admin-dashboard .stats-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+}
+
+@media (min-width: 960px) {
+  .review-layout {
+    grid-template-columns: 1fr 360px;
+    gap: 18px;
+  }
+  #mobile-approve-bar.visible,
+  .mobile-approve-bar.visible {
+    display: none;
+  }
+  body.review-page-pad.has-mobile-bar {
+    padding-bottom: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  #review-artwork-stage { display: flex; flex-direction: column; scroll-margin-top: 12px; }
+  #review-artwork-stage .artwork-tools-row { order: 1; margin: 8px 0 0; }
+  #review-root .version-bar { padding-block: 6px; }
+}

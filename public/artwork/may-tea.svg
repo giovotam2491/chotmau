@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="600" viewBox="0 0 1500 600">
+  <title>Bảng hiệu Trà Sữa Mây</title>
+  <rect width="1500" height="600" fill="#133f3b"/>
+  <rect x="18" y="18" width="1464" height="564" rx="5" fill="none" stroke="#c7a374" stroke-width="3"/>
+  <g transform="translate(91 104)">
+    <rect width="308" height="384" rx="154" fill="#e8be86"/>
+    <circle cx="154" cy="120" r="48" fill="#b45439"/>
+    <path d="M38 231q56-89 114-29t115-26M39 258q60-80 119-27t110-24M53 284q55-68 109-23t95-20" fill="none" stroke="#164844" stroke-width="12" stroke-linecap="round"/>
+  </g>
+  <g fill="#fff2d7" font-family="sans-serif">
+    <text x="486" y="162" font-size="36" letter-spacing="12">TRÀ SỮA</text>
+    <text x="464" y="416" font-family="serif" font-size="270" font-weight="bold">Mây</text>
+    <path d="M490 455h867" stroke="#c7a374" stroke-width="2"/>
+    <text x="490" y="523" font-size="32" letter-spacing="3">BẾN THÀNH</text>
+    <text x="1357" y="523" text-anchor="end" font-size="34" letter-spacing="2">0988 999 888</text>
+  </g>
+</svg>

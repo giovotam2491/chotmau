@@ -1,0 +1,35 @@
+services:
+  chotmau:
+    build: .
+    container_name: chotmau-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3456"
+      DATA_DIR: /data
+      TRUST_PROXY: "1"
+    volumes:
+      - chotmau_data:/data
+    expose:
+      - "3456"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: chotmau-caddy
+    restart: unless-stopped
+    depends_on:
+      - chotmau
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  chotmau_data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,431 @@
+/* ==========================================================================
+   ChốtMẫu v15 — Studio App Shell (#studio-view: Figma / Linear Workspace)
+   ========================================================================== */
+
+#studio-view {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--cm-bg);
+}
+
+/* --- 52px Top Command Bar --- */
+#studio-view .topbar .topbar-inner {
+  max-width: 1440px;
+  min-height: 52px;
+  padding-block: 6px;
+}
+@media (max-width: 639px) {
+  #studio-view .topbar .topbar-inner {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  #studio-view .topbar .actions-row {
+    width: 100%;
+    gap: 6px;
+  }
+  #studio-view .topbar .actions-row .btn {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  #studio-view .topbar #btn-new-project {
+    flex: 1 1 auto;
+    min-height: 36px;
+  }
+}
+
+#studio-main {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 12px 16px 28px;
+}
+
+/* --- Slim Operational Banners --- */
+#demo-guide-banner,
+#expiring-pro-banner {
+  min-height: 40px;
+  padding: 7px 12px;
+  font-size: var(--cm-text-xs);
+  margin-bottom: 10px;
+  border-radius: var(--cm-radius-md);
+}
+
+/* --- Compact 4-Card Hairline Metric Filter Strip --- */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.stats-grid > * {
+  min-width: 0;
+}
+
+.stat-card {
+  width: 100%;
+  text-align: left;
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-height: 66px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--cm-shadow-xs);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .stat-card:hover {
+    border-color: var(--cm-line-2);
+    background: var(--cm-surface-2);
+  }
+}
+.stat-card.active {
+  border-color: var(--cm-accent);
+  background: var(--cm-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cm-accent) 26%, transparent);
+}
+
+.stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.stat-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--cm-surface-2);
+  color: var(--cm-ink-2);
+  flex-shrink: 0;
+}
+.stat-card.stat-pending .stat-icon { background: var(--cm-accent-soft); color: var(--cm-accent); }
+.stat-card.stat-changes .stat-icon { background: var(--color-warning-soft); color: var(--cm-warn); }
+.stat-card.stat-approved .stat-icon { background: var(--color-success-soft); color: var(--cm-mint); }
+
+.stat-label {
+  font-size: 11px;
+  color: var(--cm-ink-2);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stat-value {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  margin-top: 2px;
+  color: var(--cm-ink);
+}
+.stat-value-sm {
+  font-size: clamp(17px, 1.8vw, 20px);
+}
+
+/* --- Main Studio 2-Zone Grid (Left Project Rail + Detail Workspace) --- */
+.studio-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.studio-grid > * {
+  min-width: 0;
+}
+
+.filter-bar {
+  padding: 10px 12px 12px;
+  border-bottom: 1px solid var(--cm-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#filter-tabs {
+  width: 100%;
+  flex-wrap: wrap;
+  overflow-x: visible;
+  gap: 3px;
+}
+#filter-tabs .tab-btn {
+  flex: 0 1 auto;
+  padding: 5px 9px;
+  font-size: 12px;
+  min-height: 32px;
+}
+
+.project-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.project-item {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--cm-line);
+  border-left: 3px solid transparent;
+  background: var(--cm-surface);
+  padding: 10px 12px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-left-color 140ms ease;
+}
+.project-item:last-child {
+  border-bottom: 0;
+}
+.project-item:hover {
+  background: var(--cm-surface-2);
+}
+.project-item.active {
+  background: var(--cm-accent-soft);
+  border-left-color: var(--cm-accent);
+}
+
+.project-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--cm-line-2);
+  background: var(--cm-surface-2);
+  flex-shrink: 0;
+}
+
+.project-item-title {
+  font-weight: 700;
+  font-size: var(--cm-text-sm);
+  color: var(--cm-ink);
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-item-meta {
+  font-size: 11.5px;
+  color: var(--cm-ink-2);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* --- Detail Workspace + Nested Dark Prepress Canvas & Inspector --- */
+.detail-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.detail-split > * {
+  min-width: 0;
+}
+
+#studio-artwork-stage {
+  background: var(--cm-stage-bg);
+  border: 1px solid var(--cm-line-2);
+  border-radius: 12px;
+  padding: 12px;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+#studio-artwork-stage .page-tabs {
+  margin-bottom: 8px;
+}
+#studio-artwork-stage .page-tab {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #E2E8F0;
+}
+#studio-artwork-stage .page-tab:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+}
+#studio-artwork-stage .page-tab.active {
+  background: var(--cm-accent);
+  border-color: var(--cm-accent);
+  color: #FFFFFF;
+}
+
+#studio-artwork-stage .artwork-tools-row {
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  color: #E2E8F0;
+}
+#studio-artwork-stage .artwork-tools-row .text-muted {
+  color: #CBD5E1;
+}
+#studio-artwork-stage .artwork-tools-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+#studio-artwork-stage .zoom-bar {
+  background: rgba(9, 9, 11, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 2px 4px;
+  gap: 2px;
+}
+#studio-artwork-stage .zoom-btn {
+  border-radius: 6px;
+  padding: 4px 8px;
+  color: #CBD5E1;
+}
+#studio-artwork-stage .zoom-btn:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.1);
+}
+#studio-artwork-stage .zoom-btn.active {
+  background: var(--cm-accent);
+  color: #FFFFFF;
+}
+#studio-artwork-stage .pin-toggle-btn {
+  border-radius: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #F8FAFC;
+}
+#studio-artwork-stage .pin-toggle-btn.active {
+  background: var(--cm-accent);
+  border-color: var(--cm-accent);
+}
+@media (min-width: 768px) {
+  #studio-artwork-stage .artwork-tools-group {
+    width: auto;
+    justify-content: flex-end;
+  }
+}
+#studio-artwork-stage .crop-frame {
+  padding: 6px;
+  border: 0;
+  background: transparent;
+}
+#studio-artwork-stage .empty-state {
+  color: #94A3B8;
+}
+
+/* --- Dropdown Menu for Secondary Studio Actions --- */
+.dropdown {
+  position: relative;
+  display: inline-block;
+}
+
+.dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 210px;
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-line-2);
+  border-radius: 12px;
+  box-shadow: var(--cm-shadow-float);
+  padding: 5px;
+  z-index: var(--z-dropdown);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.dropdown-menu.open {
+  display: flex;
+}
+
+.dropdown-item {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cm-ink);
+  font-size: var(--cm-text-xs);
+  font-weight: 600;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.dropdown-item:hover {
+  background: var(--cm-surface-2);
+}
+.dropdown-item.danger {
+  color: var(--cm-danger);
+}
+.dropdown-item.danger:hover {
+  background: var(--color-danger-soft);
+}
+
+/* --- Responsive Breakpoints (390px, 768px, 1024px, 1200px+) --- */
+@media (min-width: 768px) {
+  #studio-main {
+    padding: 14px 20px 32px;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+}
+
+@media (min-width: 960px) {
+  #studio-main {
+    padding: 14px 24px 36px;
+  }
+  .studio-grid {
+    grid-template-columns: 304px 1fr;
+    gap: 14px;
+  }
+  .studio-grid > aside.panel {
+    position: sticky;
+    top: 66px;
+  }
+  .project-list {
+    max-height: calc(100svh - 270px);
+    min-height: 320px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .studio-grid {
+    grid-template-columns: 316px 1fr;
+  }
+  .detail-split {
+    grid-template-columns: 1fr 340px;
+    gap: 18px;
+  }
+  #studio-artwork-stage {
+    min-height: 460px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-card,
+  .project-item {
+    transition: none !important;
+  }
+}

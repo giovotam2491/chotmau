@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="vi" data-type="software">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="page-type" content="software" />
+  <meta name="site-kind" content="software" />
+  <script src="/js/theme-init.js?v=15"></script>
+  <title>ChốtMẫu — Phiếu Duyệt Maket &amp; Lệnh Sản Xuất Cho Xưởng In</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css?v=15" />
+  <link rel="stylesheet" href="/css/base.css?v=15" />
+  <link rel="stylesheet" href="/css/landing.css?v=15" />
+  <link rel="stylesheet" href="/css/studio.css?v=15" />
+  <link rel="stylesheet" href="/css/lucian-v15.css?v=15" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Bỏ qua điều hướng</a>
+
+  <!-- Landing Page + Auth Gate -->
+  <div id="auth-view">
+    <header class="topbar" id="landing-topbar">
+      <div class="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-badge" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">ChốtMẫu</div>
+            <div class="brand-sub">Duyệt maket &amp; lệnh sản xuất</div>
+          </div>
+        </div>
+        <nav class="landing-nav hide-mobile" aria-label="Điều hướng trang chủ">
+          <a href="#so-sanh">So sánh</a>
+          <a href="#tinh-nang">Tính năng</a>
+          <a href="#quy-trinh">Quy trình</a>
+          <a href="#bang-gia">Bảng giá</a>
+          <a href="#hoi-dap">Hỏi đáp</a>
+        </nav>
+        <div class="actions-row">
+          <button type="button" class="btn btn-sm hide-mobile" id="btn-open-login">Đăng nhập</button>
+          <button type="button" class="btn btn-accent btn-sm hide-mobile" id="btn-hero-create">Tạo xưởng miễn phí</button>
+          <!-- Lucian UX/UI Prompt #219 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#219 -->
+          <button type="button" class="ux u219-tg" data-theme-toggle aria-label="Chuyển giao diện Sáng / Tối" aria-pressed="false">
+            <svg class="u219-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></g></svg>
+            <svg class="u219-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.8A5.6 5.6 0 0 1 6.2 2.5a5.6 5.6 0 1 0 7.3 7.3z" fill="currentColor"/></svg>
+          </button>
+          <button class="u412-bg" type="button" aria-expanded="false" aria-label="Mở menu điều hướng"><i></i><i></i></button>
+        </div>
+      </div>
+      <!-- Lucian UX/UI Prompt #412 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#412 -->
+      <nav class="u412-sh" aria-label="Menu di động">
+        <div>
+          <ul class="u412-ln">
+            <li style="--i:0"><a href="#so-sanh">So sánh<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></a></li>
+            <li style="--i:1"><a href="#tinh-nang">Tính năng<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></a></li>
+            <li style="--i:2"><a href="#quy-trinh">Quy trình<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></a></li>
+            <li style="--i:3"><a href="#bang-gia">Bảng giá<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></a></li>
+            <li style="--i:4"><a href="#hoi-dap">Hỏi đáp<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></a></li>
+          </ul>
+          <div class="u412-mobile-actions">
+            <button type="button" class="u412-go u412-go-sec" data-mobile-jump="btn-open-login" style="--i:5">Đăng nhập</button>
+            <button type="button" class="u412-go" data-mobile-jump="btn-hero-create" style="--i:6">Tạo xưởng</button>
+          </div>
+        </div>
+      </nav>
+      <div class="scroll-cmyk-progress" id="scroll-cmyk-progress" aria-hidden="true"></div>
+    </header>
+
+    <main id="main-content">
+      <!-- 1. Hero 100svh + Figma/Linear Interactive Proof Frame -->
+      <section class="hero-light-band" aria-label="Giới thiệu ChốtMẫu">
+        <div class="landing-wrap">
+          <section class="landing-hero">
+            <div>
+              <!-- Lucian UX/UI Prompt #419 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#419 -->
+              <h1 class="hero-title u419-title" data-enter data-delay="45" data-l1="Khóa bản vẽ trước khi cắt máy," data-l2="thu cọc ngay khi khách ký chốt.">
+                Khóa bản vẽ trước khi cắt máy, thu cọc ngay khi khách ký chốt.
+              </h1>
+              <p class="hero-sub" data-enter data-delay="90">
+                Gửi 1 đường link qua Zalo để khách chạm ảnh hoặc PDF nhiều trang ghim chỗ sửa, ký tay khóa bản in và quét VietQR đặt cọc.
+              </p>
+              <div class="actions-row" data-enter data-delay="135">
+                <!-- Lucian UX/UI Prompt #002 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#002 -->
+                <div class="u002" data-state="idle">
+                  <span class="u002-glow" aria-hidden="true"></span>
+                  <div class="u002-mag">
+                    <button type="button" class="u002-btn" id="btn-demo-login">
+                      <span class="u002-fill" aria-hidden="true"></span>
+                      <span class="u002-txt u002-label">Dùng thử Xưởng Demo ngay</span>
+                      <span class="u002-orb" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+                        <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+                <a href="/p/demo-tem-caphe" class="btn">Xem phiếu đã chốt →</a>
+              </div>
+              <div class="hero-facts-inline" data-enter data-delay="135">
+                <span>Mở thẳng trên Zalo</span>
+                <span>Khóa PIN 4 số</span>
+                <span>In Lệnh SX khổ A4</span>
+                <a href="#auth-card" id="btn-zalo-support-hero">Zalo hỗ trợ cài mẫu</a>
+              </div>
+            </div>
+
+            <!-- Interactive Live Proof Frame (Figma/Linear App Window) -->
+            <aside class="sample-ticket" data-enter data-delay="90" aria-label="Mô phỏng phiếu duyệt tương tác">
+              <div class="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <div class="window-chrome">
+                <div class="actions-row" style="gap:10px;">
+                  <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span>chotmau.vn/p/tra-sua-may</span>
+                </div>
+                <span class="ink-stamp pending" id="hero-ink-stamp">CHỜ DUYỆT</span>
+              </div>
+
+              <div class="sample-ticket-body">
+                <div class="row-between" style="margin-bottom:10px; gap:8px;">
+                  <div>
+                    <div class="kicker-label" style="margin-bottom:2px;">Bản 2 (2 mặt)</div>
+                    <strong class="text-base">Bảng hiệu Alu Trà Sữa Mây (4.5m × 1.8m)</strong>
+                  </div>
+                  <div class="actions-row" style="flex-shrink:0;">
+                    <button type="button" class="btn btn-sm" id="hero-toggle-3d" aria-pressed="false" aria-controls="hero-proof-stage" title="Bật/tắt chế độ xem 3D">3D</button>
+                  </div>
+                </div>
+
+                <div class="interactive-proof-bar">
+                  <span class="text-muted text-xs" id="hero-proof-hint" aria-live="polite">Chạm ghim #1, #2 hoặc bấm lên bảng để ghim thử</span>
+                  <div class="actions-row">
+                    <button type="button" class="btn btn-sm" id="hero-toggle-pins" aria-pressed="false">Ẩn ghim</button>
+                    <button type="button" class="btn btn-sm btn-success" id="hero-sign-qr-btn">Ký chốt thử</button>
+                  </div>
+                </div>
+
+                <div id="hero-proof-stage">
+                  <div class="hero-proof-board" id="hero-proof-board">
+                    <canvas class="hero-prepress-canvas" id="hero-prepress-canvas" aria-hidden="true" tabindex="-1"></canvas>
+                    <span class="crop-mark crop-tl" aria-hidden="true"></span>
+                    <span class="crop-mark crop-tr" aria-hidden="true"></span>
+                    <span class="crop-mark crop-bl" aria-hidden="true"></span>
+                    <span class="crop-mark crop-br" aria-hidden="true"></span>
+                    <div class="watermark-overlay" id="hero-wm-overlay" aria-hidden="true">
+                      <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
+                      <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
+                      <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
+                    </div>
+                    <img class="hero-sign-face" id="hero-sign-face" src="/artwork/may-tea.svg" width="1500" height="600" alt="Bảng hiệu Trà Sữa Mây nền xanh trà, biểu tượng mặt trời trên đồi và chữ Mây màu kem" draggable="false">
+                    <button type="button" class="pin-marker draft" data-hero-pin="1" style="--pin-x:84%; --pin-y:28%;" aria-label="Xem ghim #1">1</button>
+                    <button type="button" class="pin-marker studio" data-hero-pin="2" style="--pin-x:18%; --pin-y:74%;" aria-label="Xem ghim #2">2</button>
+                  </div>
+                  <div class="hero-3d-wrap" id="hero-3d-wrap" hidden></div>
+                </div>
+
+                <div class="hero-proof-popover" id="hero-proof-popover">
+                  <span id="hero-popover-text"><strong>#1 Chị Lan (Khách):</strong> Sửa số hotline trên mặt tiền và đẩy cỡ chữ tên quán lớn hơn giúp chị.</span>
+                  <span class="badge badge-changes" id="hero-popover-badge">Đang xử lý</span>
+                </div>
+
+                <div class="hero-mini-qr" id="hero-mini-qr" hidden>
+                  <div class="actions-row" style="gap:10px; flex-wrap:nowrap;">
+                    <div class="hero-mini-qr-badge" aria-hidden="true">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v7M14 20h3M17 17h3"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="text-xs" style="font-weight:700; color:var(--cm-mint);">Đã khóa bản V2 &amp; bật VietQR thu cọc</div>
+                      <div class="text-xs text-muted mono">MB Bank • 2.600.000đ • CK COC TRA SUA MAY</div>
+                    </div>
+                  </div>
+                  <span class="badge badge-approved">Sẵn sàng cọc</span>
+                </div>
+
+                <div class="hero-spec-bar">
+                  <span>Chất liệu: <strong>Alu 3mm + Mica 3D</strong> • Tổng: <strong class="mono">5.200.000đ</strong></span>
+                  <button type="button" class="btn-inline-link text-xs" id="hero-toggle-wm">Watermark: Bật</button>
+                </div>
+              </div>
+            </aside>
+          </section>
+        </div>
+      </section>
+
+      <!-- 2. Stripe-style 2-Col Comparison -->
+      <section class="band-tint" id="so-sanh">
+        <div class="landing-wrap">
+          <div class="section-head" data-enter data-delay="0">
+            <h2 class="section-title">Chấm dứt duyệt miệng trên Zalo. <span class="muted">Khóa chứng cứ trước khi xuất kẽm.</span></h2>
+          </div>
+
+          <div class="compare-grid">
+            <div class="compare-card bad" data-enter data-delay="0">
+              <div class="row-between" style="margin-bottom:10px;">
+                <strong class="text-base text-danger">Cách cũ: Nhắn tin qua Zalo</strong>
+                <span class="badge badge-cancelled">Dễ đền đơn</span>
+              </div>
+              <ul class="compare-list">
+                <li>Tin nhắn trôi mất, khách dặn sửa 3 chỗ nhưng thợ dễ sót 1 chỗ.</li>
+                <li>In sai bản V1 cũ rồi khó đối chất vì không có chữ ký chốt bản vẽ.</li>
+                <li>Gửi ảnh gốc dễ bị mang sang xưởng khác báo giá lại hoặc quên cọc.</li>
+              </ul>
+            </div>
+
+            <div class="compare-card good" data-enter data-delay="45">
+              <div class="row-between" style="margin-bottom:10px;">
+                <strong class="text-base text-success">Cách mới: Phiếu Duyệt ChốtMẫu</strong>
+                <span class="badge badge-approved">Khóa bản in</span>
+              </div>
+              <ul class="compare-list">
+                <li>Bản V1 tự khóa ngay khi tải V2, thợ chỉ xuất kẽm đúng bản mới nhất.</li>
+                <li>Ghim tọa độ trực tiếp lên ảnh/PDF + đánh dấu 3 cam kết + chữ ký tay.</li>
+                <li>Chốt xong tự bật VietQR thu cọc đúng STK xưởng và in Lệnh SX khổ A4.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="landing-wrap">
+        <!-- 3. 6-Column Bento Grid (#tinh-nang) -->
+        <section class="section-block" id="tinh-nang">
+          <div class="section-head" data-enter data-delay="0">
+            <h2 class="section-title">Công cụ chuyên biệt cho xưởng in. <span class="muted">Đầy đủ từ tách PDF tới đối soát tiền cọc.</span></h2>
+          </div>
+
+              <!-- Lucian UX/UI Prompt #414 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#414 -->
+              <div class="u414" data-enter data-delay="0">
+                <div class="u414-pl" role="region" aria-label="Thông báo ChốtMẫu">
+                  <button class="u414-sp" type="button" tabindex="-1" aria-label="Hiện thông báo nổi bật"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2c.4 3.4 2 5 5.4 5.4v.2c-3.4.4-5 2-5.4 5.4h-.2c-.4-3.4-2-5-5.4-5.4v-.2C5.8 6.2 7.4 4.6 7.8 1.2z"/><path d="M13 10.6c.15 1.2.75 1.8 1.95 1.95-1.2.15-1.8.75-1.95 1.95-.15-1.2-.75-1.8-1.95-1.95 1.2-.15 1.8-.75 1.95-1.95z"/></svg></button>
+                  <div class="u414-bd">
+                    <div class="u414-msgs">
+                      <a class="u414-m is-on" href="#quy-trinh"><span>Tách file PDF tới 20 trang/bản</span><b>Xem quy trình <i aria-hidden="true">→</i></b></a>
+                      <a class="u414-m" href="#auth-card"><span>Khóa link bằng PIN 4 số &amp; Watermark</span><b>Bảo mật <i aria-hidden="true">→</i></b></a>
+                      <a class="u414-m" href="/p/demo-tem-caphe"><span>Ký chốt xong bật VietQR thu cọc ngay</span><b>Xem mẫu <i aria-hidden="true">→</i></b></a>
+                    </div>
+                    <button class="u414-x" type="button" aria-label="Thu gọn thông báo"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>
+                  </div>
+                </div>
+              </div>
+          <div class="bento-grid">
+            <article class="bento-card bento-span-4" data-enter data-delay="0">
+              <div>
+                <div class="bento-kicker">01 • MULTI-PAGE PREPRESS</div>
+                <h3 class="bento-title">Tách PDF 20 trang &amp; Ghim tọa độ đa mặt</h3>
+                <p class="bento-desc">Tự động tách từng trang catalogue, menu hay file 2 mặt ngay trên trình duyệt. Khách chạm đúng tọa độ cần chỉnh sửa, thợ theo dõi tiến độ từng ghim mà không sót chi tiết.</p>
+              </div>
+              <div class="u214 u214-t">
+                <div class="row-between" style="margin-bottom:10px;">
+                  <span class="mono text-xs" style="font-weight:700;">CATALOGUE_V2.PDF • 6/20 TRANG</span>
+                  <span class="badge badge-pending">2 ghim đang mở</span>
+                </div>
+                <div class="u214-br" aria-hidden="true">
+                  <i style="--i:0;--h:.55"></i><i style="--i:1;--h:.92"></i><i style="--i:2;--h:.70"></i><i style="--i:3;--h:1"></i><i style="--i:4;--h:.64"></i><i style="--i:5;--h:.82"></i>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card bento-span-2" data-enter data-delay="45">
+              <div>
+                <div class="bento-kicker">02 • BẢO VỆ FILE GỐC</div>
+                <h3 class="bento-title">Khóa PIN 4 số &amp; Watermark</h3>
+                <p class="bento-desc">Chống tải trộm maket mang đi nơi khác báo giá; chặn truy cập URL ảnh trực tiếp từ máy chủ.</p>
+              </div>
+              <div class="u214 u214-t">
+                <div class="row-between">
+                  <div class="u214-sh" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                  </div>
+                  <span class="mono" style="font-size:16px; font-weight:800; letter-spacing:0.28em;">••••</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card bento-span-2" data-enter data-delay="0">
+              <div>
+                <div class="bento-kicker">03 • THU CỌC TỨC THÌ</div>
+                <h3 class="bento-title">VietQR Tự Động</h3>
+                <p class="bento-desc">Khách ký xong là hiện ngay mã VietQR điền sẵn số tiền cọc &amp; nội dung đối soát.</p>
+              </div>
+              <div class="bento-mini row-between">
+                <span class="mono" style="font-weight:700;">MB • 2.600.000đ</span>
+                <span class="badge badge-approved">Tự điền STK</span>
+              </div>
+            </article>
+
+            <article class="bento-card bento-span-2" data-enter data-delay="45">
+              <div>
+                <div class="bento-kicker">04 • PHÂN QUYỀN 3 VAI TRÒ</div>
+                <h3 class="bento-title">Chủ / Kế toán / Thợ</h3>
+                <p class="bento-desc">Tài khoản Thợ bị ẩn hoàn toàn giá tiền từ API; Kế toán xem giá và xác nhận tiền cọc.</p>
+              </div>
+              <div class="u214 u214-t">
+                <div class="row-between">
+                  <div class="u214-av" aria-hidden="true"><i></i><i></i><i></i></div>
+                  <span class="text-xs" style="font-weight:700;">Owner • Kế toán • Thợ</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card bento-span-2" data-enter data-delay="90">
+              <div>
+                <div class="bento-kicker">05 • XƯỞNG SẢN XUẤT</div>
+                <h3 class="bento-title">Xuất Lệnh SX Khổ A4</h3>
+                <p class="bento-desc">In bản A4 sạch nét kèm chữ ký khách, quy cách vật liệu, ghi chú thợ &amp; dấu xác nhận.</p>
+              </div>
+              <div class="bento-mini row-between">
+                <span class="mono" style="font-weight:700;">A4 WORK ORDER</span>
+                <span class="badge badge-locked">Print Ready</span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 4. Scrollytelling 3-Step Workflow -->
+        <section class="section-block" id="quy-trinh">
+          <div class="section-head" data-enter data-delay="0">
+            <h2 class="section-title">Quy trình 3 bước khép kín. <span class="muted">Từ file PDF đến chuyển khoản cọc trong 1 đường link.</span></h2>
+          </div>
+
+          <div class="workflow-diagram" id="workflow-diagram" aria-hidden="true">
+            <svg viewBox="0 0 920 112" fill="none">
+              <path d="M196 56 H372" stroke="#cbd5e1" stroke-width="2"/>
+              <path class="flow-draw-line" pathLength="1" d="M196 56 H372" stroke="#0F62FE" stroke-width="2.5" stroke-linecap="round"/>
+              <path class="flow-signal" d="M196 56 H372" stroke="#60A5FA" stroke-width="2" stroke-linecap="round"/>
+              <path d="M548 56 H724" stroke="#cbd5e1" stroke-width="2"/>
+              <path class="flow-draw-line" pathLength="1" d="M548 56 H724" stroke="#059669" stroke-width="2.5" stroke-linecap="round"/>
+              <path class="flow-signal" d="M548 56 H724" stroke="#34D399" stroke-width="2" stroke-linecap="round"/>
+              <g class="workflow-node" data-step-index="0">
+                <rect x="20" y="20" width="176" height="72" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+                <text x="108" y="50" text-anchor="middle" fill="#09090b" font-size="14" font-weight="700" font-family="sans-serif">1. Up PDF / Maket</text>
+                <text x="108" y="72" text-anchor="middle" fill="#52525b" font-size="12" font-family="sans-serif">Tách tối đa 20 trang + PIN</text>
+              </g>
+              <g class="workflow-node" data-step-index="1">
+                <rect x="372" y="20" width="176" height="72" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+                <text x="460" y="50" text-anchor="middle" fill="#0F62FE" font-size="14" font-weight="700" font-family="sans-serif">2. Ghim sửa trực tiếp</text>
+                <text x="460" y="72" text-anchor="middle" fill="#52525b" font-size="12" font-family="sans-serif">Khách chạm ảnh qua Zalo</text>
+              </g>
+              <g class="workflow-node" data-step-index="2">
+                <rect x="724" y="20" width="176" height="72" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
+                <text x="812" y="50" text-anchor="middle" fill="#059669" font-size="14" font-weight="700" font-family="sans-serif">3. Ký chốt &amp; VietQR</text>
+                <text x="812" y="72" text-anchor="middle" fill="#047857" font-size="12" font-family="sans-serif">In A4 &amp; nhận cọc ngay</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="steps-grid">
+            <article class="step-card" data-step-index="0" data-enter data-delay="0">
+              <div class="step-num mono">01 • LÊN PHIẾU</div>
+              <h3 style="margin:0 0 8px; font-size:17px;">Up ảnh 2 mặt hoặc tách PDF tới 20 trang</h3>
+              <p class="text-muted" style="margin:0;">Tạo phiếu trong 30 giây, phủ chữ đóng dấu bảo vệ và đặt mã PIN 4 số cho mẫu độc quyền.</p>
+            </article>
+
+            <article class="step-card" data-step-index="1" data-enter data-delay="45">
+              <div class="step-num mono">02 • CHẠM ẢNH GÓP Ý</div>
+              <h3 style="margin:0 0 8px; font-size:17px;">Gửi link Zalo để khách chấm đúng chỗ sửa</h3>
+              <p class="text-muted" style="margin:0;">Khách mở trên điện thoại không cần tài khoản, chạm đúng tọa độ ảnh để ghi chú và phản hồi.</p>
+            </article>
+
+            <article class="step-card" data-step-index="2" data-enter data-delay="90">
+              <div class="step-num mono">03 • KÝ CHỐT &amp; CỌC</div>
+              <h3 style="margin:0 0 8px; font-size:17px;">Chốt lệnh A4 và bật mã VietQR tự động</h3>
+              <p class="text-muted" style="margin:0;">Khách tick 3 cam kết và ký tay để khóa bản V2, hệ thống bật ngay mã VietQR chuyển khoản đúng STK xưởng.</p>
+            </article>
+          </div>
+        </section>
+
+        <!-- 5. Split-Screen Auth Gate (#auth-card) -->
+        <section class="section-block" id="auth-card">
+          <div class="auth-section-grid">
+            <div class="security-cards">
+              <div class="section-head" data-enter data-delay="0" style="margin-bottom:var(--space-4);">
+                <h2 class="section-title">Bảo mật file gốc. <span class="muted">Tách quyền Chủ xưởng, Kế toán &amp; Thợ.</span></h2>
+              </div>
+              <div class="security-item" data-enter data-delay="0">
+                <div class="security-icon-box" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                </div>
+                <div>
+                  <strong>Khóa URL ảnh gốc trên máy chủ</strong>
+                  <div class="text-sm text-muted">Chỉ tải được qua phiên xưởng hoặc token hợp lệ, chống lộ thư mục ảnh.</div>
+                </div>
+              </div>
+              <div class="security-item" data-enter data-delay="45">
+                <div class="security-icon-box" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                </div>
+                <div>
+                  <strong>Mã PIN 4 số &amp; Watermark bảo vệ</strong>
+                  <div class="text-sm text-muted">Chưa cọc vẫn giữ watermark ngay cả khi in PDF; khóa link bằng PIN tùy chọn.</div>
+                </div>
+              </div>
+              <div class="security-item" data-enter data-delay="90">
+                <div class="security-icon-box" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </div>
+                <div>
+                  <strong>Tách quyền Chủ xưởng, Kế toán &amp; Thợ</strong>
+                  <div class="text-sm text-muted">Thợ (staff) bị ẩn giá tiền &amp; STK; Kế toán (accountant) xem giá và xác nhận cọc.</div>
+                </div>
+              </div>
+              <div class="auth-flow-preview" data-enter data-delay="90">
+                <span class="badge badge-pending">Đang duyệt</span>
+                <span aria-hidden="true">→</span>
+                <span class="badge badge-approved">Đã ký tay</span>
+                <span aria-hidden="true">→</span>
+                <span class="badge badge-approved">Đã cọc VietQR</span>
+              </div>
+            </div>
+
+            <div class="auth-shell">
+              <div class="panel panel-ticket">
+                <div class="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <div class="panel-header">
+                  <span class="panel-title">Cổng Quản Lý Xưởng</span>
+                </div>
+                <div class="panel-body">
+                  <div class="tabs" style="margin-bottom:14px;">
+                    <button type="button" class="tab-btn active" data-auth-tab="register">Tạo xưởng mới (Miễn phí)</button>
+                    <button type="button" class="tab-btn" data-auth-tab="login">Đăng nhập</button>
+                  </div>
+
+                  <form id="form-register">
+                    <div class="field">
+                      <label for="reg-name">Tên xưởng / Công ty *</label>
+                      <input class="input" id="reg-name" required placeholder="VD: Quảng Cáo Thành Phát" autocomplete="organization" />
+                    </div>
+                    <div class="field">
+                      <label for="reg-phone">Số Zalo / SĐT chủ xưởng *</label>
+                      <input class="input" id="reg-phone" required placeholder="09xx xxx xxx" autocomplete="tel" />
+                    </div>
+                    <div class="field">
+                      <label for="reg-email">Email chủ xưởng (tùy chọn)</label>
+                      <input class="input" id="reg-email" type="email" placeholder="Để trống nếu đăng ký bằng Số Zalo" autocomplete="email" />
+                    </div>
+                    <div class="field">
+                      <label for="reg-password">Mật khẩu (tối thiểu 6 ký tự) *</label>
+                      <div class="pass-wrap">
+                        <input class="input" id="reg-password" type="password" minlength="6" required placeholder="Tối thiểu 6 ký tự" autocomplete="new-password" />
+                        <button type="button" class="pass-toggle" data-toggle-pass="reg-password">Hiện</button>
+                      </div>
+                    </div>
+                    <button type="submit" class="btn btn-accent btn-block" id="btn-submit-register">Tạo không gian Xưởng riêng</button>
+                  </form>
+
+                  <form id="form-login" style="display:none;">
+                    <div class="field">
+                      <label for="login-email">Số Zalo / SĐT hoặc Email *</label>
+                      <input class="input" id="login-email" type="text" required placeholder="09xx xxx xxx hoặc xuong@gmail.com" autocomplete="username" />
+                    </div>
+                    <div class="field">
+                      <label for="login-password">Mật khẩu *</label>
+                      <div class="pass-wrap">
+                        <input class="input" id="login-password" type="password" required placeholder="Nhập mật khẩu" autocomplete="current-password" />
+                        <button type="button" class="pass-toggle" data-toggle-pass="login-password">Hiện</button>
+                      </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" id="btn-submit-login">Đăng nhập vào Xưởng</button>
+                    <div class="callout callout-info text-xs" style="margin-top:12px; text-align:center;">
+                      Muốn xem thử ngay? Bấm <button type="button" class="btn btn-sm" id="btn-login-demo-quick">Dùng thử Xưởng Demo</button> để vào ngay không cần mật khẩu.
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. Pricing Grid with GSAP Flip Toggle -->
+        <section class="section-block" id="bang-gia">
+          <div class="section-head" data-enter data-delay="0">
+            <h2 class="section-title">Chi phí minh bạch. <span class="muted">Rẻ hơn một lần đền sai một chữ trên tấm bạt.</span></h2>
+            <p class="section-sub">Bắt đầu miễn phí không cần thẻ, nâng cấp Gói Pro khi xưởng chạy đơn đều.</p>
+            <div class="tabs" id="landing-price-tabs" style="max-width:440px; margin:16px 0 0;">
+              <button type="button" class="tab-btn active" data-lp-term="1m">Theo tháng<span class="tab-flip-indicator" aria-hidden="true"></span></button>
+              <button type="button" class="tab-btn" data-lp-term="6m">6 tháng (-16%)</button>
+              <button type="button" class="tab-btn" data-lp-term="1y">1 năm (-25%)</button>
+            </div>
+          </div>
+          <div class="pricing-grid">
+            <div class="pricing-card" data-enter data-delay="0">
+              <div class="row-between">
+                <strong class="text-base">Gói Dùng Thử</strong>
+                <span class="badge badge-locked">Khởi đầu</span>
+              </div>
+              <div class="pricing-price mono">0đ</div>
+              <div class="text-sm text-muted">Trải nghiệm trọn vẹn quy trình duyệt mẫu &amp; ký chốt</div>
+              <ul class="pricing-features">
+                <li>Tối đa <strong>5 đơn duyệt hiệu lực</strong> (không tính đơn đã hủy)</li>
+                <li>Tách PDF &amp; ảnh nhiều mặt tới 20 trang mỗi bản</li>
+                <li>Đầy đủ chữ ký tay, khóa PIN 4 số, VietQR cọc &amp; in Lệnh A4</li>
+              </ul>
+              <button type="button" class="btn btn-block" id="btn-pricing-free">Tạo xưởng dùng thử miễn phí</button>
+            </div>
+
+            <div class="pricing-card featured" data-enter data-delay="45">
+              <div class="row-between">
+                <strong class="text-base text-primary">Gói Xưởng Pro</strong>
+                <span class="badge badge-approved">Cho xưởng chạy đơn đều</span>
+              </div>
+              <div class="pricing-price mono text-primary">
+                <span id="lp-pro-price">99.000đ</span><span class="text-sm text-muted" id="lp-pro-unit"> / tháng</span>
+              </div>
+              <div class="text-sm text-muted" id="lp-pro-note">Thanh toán linh hoạt từng tháng (hoặc chỉ 74k/tháng khi trả 1 năm)</div>
+              <ul class="pricing-features">
+                <li><strong>Không giới hạn</strong> số lượng đơn duyệt &amp; phiên bản sửa</li>
+                <li>Cấp tới <strong>20 tài khoản thợ / kế toán</strong> tách quyền rõ ràng</li>
+                <li>Lưu trữ chứng cứ chữ ký, nhật ký đối soát &amp; hỗ trợ Zalo 15 phút</li>
+              </ul>
+              <button type="button" class="btn btn-primary btn-block" id="btn-pricing-pro">Đăng ký xưởng &amp; dùng ngay</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. FAQ Accordion (Lucian UX/UI Prompt #424) -->
+        <section class="section-block" id="hoi-dap">
+          <div class="section-head" data-enter data-delay="0">
+            <h2 class="section-title">Câu hỏi thường gặp. <span class="muted">Từ chủ xưởng in và thi công bảng hiệu.</span></h2>
+          </div>
+          <!-- Lucian UX/UI Prompt #424 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#424 -->
+          <div class="ux u424" data-u424 data-enter data-delay="45">
+            <ul class="u424-ls">
+              <li class="u424-it open">
+                <button type="button" class="u424-q">
+                  <span>Khách lớn tuổi chỉ quen dùng Zalo có xem và ký được không?</span>
+                  <i class="u424-pm" aria-hidden="true"></i>
+                </button>
+                <div class="u424-a"><div>
+                  <p>Được. Bạn gửi 1 đường link thẳng vào Zalo. Khách bấm mở trên trình duyệt điện thoại, chạm đúng vị trí trên ảnh để ghi chú, tick 3 ô và ký bằng ngón tay mà không cần tạo tài khoản hay cài app.</p>
+                </div></div>
+              </li>
+              <li class="u424-it">
+                <button type="button" class="u424-q">
+                  <span>File thiết kế gốc của xưởng có bị lộ hay tải trộm mang đi in chỗ khác không?</span>
+                  <i class="u424-pm" aria-hidden="true"></i>
+                </button>
+                <div class="u424-a"><div>
+                  <p>Mọi file ảnh được khóa thư mục trên máy chủ, không lộ URL công khai. Khi bật chế độ bảo vệ, hệ thống phủ chữ WATERMARK và cho phép khóa link bằng mã PIN 4 số riêng từng đơn.</p>
+                </div></div>
+              </li>
+              <li class="u424-it">
+                <button type="button" class="u424-q">
+                  <span>Thợ thiết kế có xem được giá tiền hoặc xóa đơn hay đổi STK không?</span>
+                  <i class="u424-pm" aria-hidden="true"></i>
+                </button>
+                <div class="u424-a"><div>
+                  <p>Không. Tài khoản thợ (staff) bị ẩn hoàn toàn giá trị đơn hàng từ API lẫn giao diện, chỉ tạo và sửa bản vẽ; riêng Kế toán (accountant) xem được giá để xác nhận tiền cọc và tất toán.</p>
+                </div></div>
+              </li>
+              <li class="u424-it">
+                <button type="button" class="u424-q">
+                  <span>Dùng hết 5 đơn miễn phí thì các đơn đã ký chốt trước đó có bị mất không?</span>
+                  <i class="u424-pm" aria-hidden="true"></i>
+                </button>
+                <div class="u424-a"><div>
+                  <p>Không mất. Toàn bộ đơn cũ, chữ ký xác nhận và file đối soát vẫn mở xem và in Lệnh SX A4 bình thường; bạn chỉ cần nâng cấp Gói Pro để tạo thêm đơn mới không giới hạn.</p>
+                </div></div>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer closing">
+      <div class="site-footer-inner">
+        <div class="closing-cta-row">
+          <div>
+            <div class="brand-title" style="font-size:20px;">Đưa xưởng của bạn lên ChốtMẫu trong 30 giây</div>
+            <div class="text-muted">Tạo miễn phí tối đa 5 đơn đầu tiên, không cần thẻ ngân hàng.</div>
+          </div>
+          <div class="actions-row">
+            <a href="#auth-card" class="btn" id="btn-zalo-support-footer">Hỗ trợ Zalo 1-1</a>
+            <button type="button" class="btn btn-accent" id="btn-footer-create">Tạo xưởng miễn phí</button>
+          </div>
+        </div>
+        <div class="row-between">
+          <div><strong>ChốtMẫu</strong> — Nền tảng Phiếu Duyệt Mẫu &amp; Lệnh Sản Xuất dành cho xưởng in Việt Nam.</div>
+          <div class="actions-row">
+            <a href="/p/demo-tra-sua-may">Phiếu đang sửa</a>
+            <span aria-hidden="true">|</span>
+            <a href="/p/demo-tem-caphe">Phiếu đã chốt + VietQR</a>
+            <span aria-hidden="true">|</span>
+            <a href="#auth-card">Tạo xưởng</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Authenticated Studio Workspace App Shell -->
+  <div id="studio-view" style="display:none;">
+    <header class="topbar">
+      <div class="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-badge" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title" id="ws-name">Đang tải...</div>
+            <div class="brand-sub" id="ws-sub">Phiếu duyệt mẫu &amp; lệnh sản xuất</div>
+          </div>
+        </div>
+        <div class="actions-row">
+          <button type="button" class="badge badge-pending badge-btn" id="btn-plan-badge"><i class="u238-pu" aria-hidden="true"></i>Gói Free</button>
+          <button type="button" class="btn btn-sm" id="btn-reset-demo" style="display:none;">Reset Demo</button>
+          <button type="button" class="btn btn-sm" id="btn-settings">Cài đặt &amp; Nhân sự</button>
+          <button type="button" class="btn btn-sm" id="btn-logout">Đăng xuất</button>
+          <!-- Lucian UX/UI Prompt #219 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#219 -->
+          <button type="button" class="ux u219-tg" data-theme-toggle aria-label="Chuyển giao diện Sáng / Tối" aria-pressed="false">
+            <svg class="u219-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></g></svg>
+            <svg class="u219-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.8A5.6 5.6 0 0 1 6.2 2.5a5.6 5.6 0 1 0 7.3 7.3z" fill="currentColor"/></svg>
+          </button>
+          <button type="button" class="btn btn-accent" id="btn-new-project">+ Tạo phiếu duyệt mới</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container" id="studio-main">
+      <div id="demo-guide-banner" class="callout callout-info no-print row-between" style="display:none;">
+        <span>Thử nhanh 3 bước: <strong>Bước 1:</strong> Chọn đơn Bảng hiệu Alu — <strong>Bước 2:</strong> Bấm <strong>Xem link khách</strong> để trải nghiệm góc nhìn khách — <strong>Bước 3:</strong> Bấm <strong>+ Tạo phiếu duyệt mới</strong>.</span>
+        <button type="button" class="btn btn-sm" id="btn-hide-demo-guide">Ẩn</button>
+      </div>
+      <div id="expiring-pro-banner" class="callout callout-warn no-print row-between" style="display:none;">
+        <span id="expiring-pro-text">Gói Xưởng Pro sắp hết hạn.</span>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-renew-pro-banner">Gia hạn Pro ngay</button>
+      </div>
+
+      <section class="stats-grid no-print" aria-label="Thống kê và lọc nhanh theo trạng thái">
+        <button type="button" class="stat-card active" data-filter="all">
+          <div class="stat-top">
+            <div class="stat-label">Tổng đơn hiệu lực</div>
+            <div class="stat-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>
+            </div>
+          </div>
+          <div class="stat-value" id="stat-total">0</div>
+        </button>
+        <button type="button" class="stat-card stat-pending" data-filter="pending_review">
+          <div class="stat-top">
+            <div class="stat-label">Chờ khách duyệt</div>
+            <div class="stat-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </div>
+          </div>
+          <div class="stat-value text-primary" id="stat-pending">0</div>
+        </button>
+        <button type="button" class="stat-card stat-changes" data-filter="changes_requested">
+          <div class="stat-top">
+            <div class="stat-label">Khách yêu cầu sửa</div>
+            <div class="stat-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>
+            </div>
+          </div>
+          <div class="stat-value text-warning" id="stat-changes">0</div>
+        </button>
+        <button type="button" class="stat-card stat-approved" data-filter="approved">
+          <div class="stat-top">
+            <div class="stat-label">Đã duyệt in</div>
+            <div class="stat-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>
+            </div>
+          </div>
+          <div class="stat-value text-success" id="stat-approved">0</div>
+        </button>
+      </section>
+
+      <section class="studio-grid">
+        <aside class="panel no-print" aria-label="Danh sách đơn hàng">
+          <div class="filter-bar">
+            <input type="search" class="input" id="search-input" aria-label="Tìm tên đơn, tên khách, quy cách" placeholder="Tìm tên đơn, tên khách, quy cách..." />
+            <div class="tabs" id="filter-tabs" role="tablist" aria-label="Lọc trạng thái đơn">
+              <button type="button" class="tab-btn active" data-filter="all">Tất cả</button>
+              <button type="button" class="tab-btn" data-filter="pending_review">Chờ duyệt</button>
+              <button type="button" class="tab-btn" data-filter="changes_requested">Cần sửa</button>
+              <button type="button" class="tab-btn" data-filter="approved">Đã duyệt</button>
+              <button type="button" class="tab-btn" data-filter="completed">Hoàn tất</button>
+              <button type="button" class="tab-btn" data-filter="cancelled">Đã hủy</button>
+            </div>
+          </div>
+          <div class="project-list" id="project-list">
+            <div class="empty-state">Đang tải danh sách đơn...</div>
+          </div>
+        </aside>
+
+        <section class="panel" id="project-detail" aria-label="Chi tiết phiếu duyệt mẫu">
+          <div class="empty-state">Chọn một đơn bên trái hoặc bấm <strong>+ Tạo phiếu duyệt mới</strong> để bắt đầu.</div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Tạo / Sửa đơn duyệt mẫu -->
+  <div class="modal-backdrop" id="modal-project-form" role="dialog" aria-modal="true" aria-labelledby="pf-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <strong id="pf-modal-title">Tạo Phiếu Duyệt Mẫu Mới</strong>
+        <button type="button" class="btn btn-sm" data-close-modal="modal-project-form" aria-label="Đóng hộp thoại">Đóng</button>
+      </div>
+      <form class="modal-body" id="form-project">
+        <div class="field">
+          <label for="pf-title">Tên sản phẩm / Hạng mục *</label>
+          <input class="input" id="pf-title" required placeholder="VD: Bảng hiệu Alu 4.5x1.8m / Catalogue 6 trang" />
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="pf-client">Tên khách hàng *</label>
+            <input class="input" id="pf-client" required placeholder="VD: Chị Lan - Trà Sữa Mây" />
+          </div>
+          <div class="field">
+            <label for="pf-phone">Số Zalo / SĐT khách</label>
+            <input class="input" id="pf-phone" placeholder="09xx xxx xxx" />
+          </div>
+        </div>
+
+        <div id="pf-v1-wrap">
+          <div class="field">
+            <label for="pf-file">File mẫu V1 * (1/nhiều ảnh hoặc PDF tối đa 20 trang, ≤25MB)</label>
+            <!-- Lucian UX/UI Prompt #432 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#432 -->
+            <div class="u432">
+              <div class="u432-dz" tabindex="0" role="button" aria-label="Kéo thả hoặc chọn file thiết kế V1">
+                <input class="u432-file" id="pf-file" type="file" accept="image/*,.pdf,application/pdf" multiple tabindex="-1" />
+                <div class="u432-idle">
+                  <div class="u432-ar" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                  </div>
+                  <b>Kéo thả hoặc chọn ảnh / PDF V1</b>
+                  <b>Thả file để tải vào phiếu ngay</b>
+                  <small>Hỗ trợ nhiều ảnh (mặt trước/sau) hoặc PDF tối đa 20 trang, ≤25MB</small>
+                </div>
+                <div class="u432-up" aria-hidden="true">
+                  <div class="u432-st">
+                    <svg class="u432-ring" viewBox="0 0 100 100"><circle class="tk" cx="50" cy="50" r="46"/><circle class="pg" cx="50" cy="50" r="46"/></svg>
+                    <svg class="u432-doc" viewBox="0 0 34 42">
+                      <path class="pp" d="M3 3h19l9 9v27a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
+                      <path class="fd" d="M22 3v9h9z"/>
+                      <rect class="ln" x="7" y="18" width="16" height="2" rx="1"/>
+                      <rect class="ln" x="7" y="23" width="12" height="2" rx="1"/>
+                      <rect class="tg" x="6" y="28" width="22" height="9" rx="2"/>
+                      <text x="17" y="35" text-anchor="middle">FILE</text>
+                    </svg>
+                    <span class="u432-ok"><svg viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11.5 12.5 5"/></svg></span>
+                  </div>
+                  <p class="u432-nm"></p>
+                </div>
+              </div>
+            </div>
+            <div id="pf-pages-preview" class="uploaded-pages-list"></div>
+          </div>
+          <div class="field">
+            <label for="pf-note">Lưu ý bản V1 cho khách (tùy chọn)</label>
+            <textarea class="textarea" id="pf-note" placeholder="VD: Kiểm tra giúp em đúng số hotline và kích thước mặt tiền."></textarea>
+          </div>
+        </div>
+
+        <div class="form-grid-2" style="align-items:center; margin-bottom:12px;">
+          <div class="field" style="margin-bottom:0;">
+            <label for="pf-pin">Khóa link bằng PIN 4 số (tùy chọn)</label>
+            <input class="input" id="pf-pin" maxlength="4" inputmode="numeric" pattern="\d{4}" placeholder="Để trống nếu không khóa" />
+          </div>
+          <!-- Lucian UX/UI Prompt #433 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#433 -->
+          <label class="u433-row u433-sw-row" for="pf-watermark" style="padding-top:16px;">
+            <span>Phủ chữ đóng dấu bảo vệ bản vẽ</span>
+            <input class="u433-in" type="checkbox" id="pf-watermark" checked />
+            <span class="u433-sw" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div id="pf-clear-pin-wrap" style="display:none; margin-bottom:12px;">
+          <label class="u433-row u433-sw-row" for="pf-clear-pin">
+            <span>Gỡ bỏ mã PIN hiện tại của link này</span>
+            <input class="u433-in" type="checkbox" id="pf-clear-pin" />
+            <span class="u433-sw" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <details id="pf-more-specs" class="faq-item" style="margin-bottom:14px;">
+          <summary>Quy cách in ấn, gia công, giá trị cọc &amp; lịch hẹn (tùy chọn)</summary>
+          <div style="margin-top:10px;">
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="pf-category">Ngành / Loại đơn</label>
+                <select class="select" id="pf-category">
+                  <option value="In ấn">In ấn / Tem nhãn / Bao bì</option>
+                  <option value="Bảng hiệu">Bảng hiệu / Quảng cáo</option>
+                  <option value="Thiết kế">Thiết kế đồ họa</option>
+                  <option value="Thi công">Thi công / Nội thất</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="pf-due">Ngày hẹn giao / lắp</label>
+                <input class="input" id="pf-due" type="date" />
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="pf-size">Kích thước</label>
+                <input class="input" id="pf-size" placeholder="VD: 4.5m x 1.8m / 9x13cm" />
+              </div>
+              <div class="field">
+                <label for="pf-qty">Số lượng</label>
+                <input class="input" id="pf-qty" placeholder="VD: 1 bảng / 2.000 tem" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="pf-material">Chất liệu chính</label>
+              <input class="input" id="pf-material" placeholder="VD: Decal nhựa sữa / Alu Alcorest 3mm" />
+            </div>
+            <div class="field">
+              <label for="pf-finishing">Gia công sau in / Quy cách lắp</label>
+              <input class="input" id="pf-finishing" placeholder="VD: Cán màng mờ, bế demi bo góc, đóng khoen 4 góc" />
+            </div>
+            <div class="field">
+              <label for="pf-install-addr">Địa chỉ giao hàng / lắp đặt</label>
+              <input class="input" id="pf-install-addr" placeholder="VD: 125 Lê Lợi, P. Bến Thành, Q.1" />
+            </div>
+            <div class="field">
+              <label for="pf-internal-note">Ghi chú kỹ thuật nội bộ (chỉ xưởng xem &amp; in lệnh SX)</label>
+              <input class="input" id="pf-internal-note" placeholder="VD: Bình bài khổ A3, chừa xén 3mm, file CMYK ở NAS/Đơn-12" />
+            </div>
+            <div id="pf-finance-wrap">
+              <div class="form-grid-2">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="pf-total">Tổng giá trị đơn (VNĐ)</label>
+                  <input class="input" id="pf-total" type="number" min="0" step="1000" inputmode="numeric" value="0" />
+                  <small class="money-preview" id="pf-total-preview"></small>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="pf-deposit">Tiền cần đặt cọc (VNĐ)</label>
+                  <input class="input" id="pf-deposit" type="number" min="0" step="1000" inputmode="numeric" value="0" />
+                  <small class="money-preview" id="pf-deposit-preview"></small>
+                </div>
+              </div>
+              <div id="pf-bank-warn" class="callout callout-warn text-xs" style="display:none; margin-top:8px;">
+                Xưởng chưa cài tài khoản ngân hàng — khách chốt xong sẽ chưa thấy mã VietQR tự động (hãy vào <strong>Cài đặt &amp; Nhân sự</strong> để điền STK).
+              </div>
+              <div style="margin-top:10px;">
+                <label class="u433-row u433-sw-row" for="pf-hide-price">
+                  <span>Ẩn tổng giá trị đơn trên link khách xem (dành cho đơn trung gian / nhân viên duyệt hộ)</span>
+                  <input class="u433-in" type="checkbox" id="pf-hide-price" />
+                  <span class="u433-sw" aria-hidden="true"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="actions-end">
+          <button type="button" class="btn" data-close-modal="modal-project-form">Hủy</button>
+          <button type="submit" class="btn btn-accent" id="btn-submit-pf">Tạo &amp; Lấy Link Gửi Khách</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Upload phiên bản mới -->
+  <div class="modal-backdrop" id="modal-new-version" role="dialog" aria-modal="true" aria-labelledby="nv-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <strong id="nv-modal-title">Tải Lên Bản Sửa Mới (Khóa bản cũ)</strong>
+        <button type="button" class="btn btn-sm" data-close-modal="modal-new-version" aria-label="Đóng hộp thoại">Đóng</button>
+      </div>
+      <form class="modal-body" id="form-new-version">
+        <p class="text-sm text-muted" style="margin-top:0;">
+          Hỗ trợ chọn <strong>nhiều ảnh</strong> (Mặt trước/sau) hoặc <strong>file PDF nhiều trang</strong> (tối đa 20 trang). Các bản trước sẽ tự động khóa.
+        </p>
+        <div class="field">
+          <label for="nv-file">Chọn ảnh hoặc PDF mới *</label>
+          <div class="u432">
+            <div class="u432-dz" tabindex="0" role="button" aria-label="Kéo thả hoặc chọn file thiết kế bản mới">
+              <input class="u432-file" id="nv-file" type="file" accept="image/*,.pdf,application/pdf" multiple required tabindex="-1" />
+              <div class="u432-idle">
+                <div class="u432-ar" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                </div>
+                <b>Kéo thả hoặc chọn ảnh / PDF bản mới</b>
+                <b>Thả file để cập nhật bản mới</b>
+                <small>Tối đa 20 trang/bản, ≤25MB</small>
+              </div>
+              <div class="u432-up" aria-hidden="true">
+                <div class="u432-st">
+                  <svg class="u432-ring" viewBox="0 0 100 100"><circle class="tk" cx="50" cy="50" r="46"/><circle class="pg" cx="50" cy="50" r="46"/></svg>
+                  <svg class="u432-doc" viewBox="0 0 34 42">
+                    <path class="pp" d="M3 3h19l9 9v27a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
+                    <path class="fd" d="M22 3v9h9z"/>
+                    <rect class="ln" x="7" y="18" width="16" height="2" rx="1"/>
+                    <rect class="ln" x="7" y="23" width="12" height="2" rx="1"/>
+                    <rect class="tg" x="6" y="28" width="22" height="9" rx="2"/>
+                    <text x="17" y="35" text-anchor="middle">FILE</text>
+                  </svg>
+                  <span class="u432-ok"><svg viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11.5 12.5 5"/></svg></span>
+                </div>
+                <p class="u432-nm"></p>
+              </div>
+            </div>
+          </div>
+          <div id="nv-pages-preview" class="uploaded-pages-list"></div>
+        </div>
+        <div class="field">
+          <label for="nv-note">Nội dung đã sửa</label>
+          <textarea class="textarea" id="nv-note" placeholder="VD: Đã sửa lại SĐT, tăng cỡ chữ tên quán và đổi sang tông xanh."></textarea>
+        </div>
+        <div class="actions-end">
+          <button type="button" class="btn" data-close-modal="modal-new-version">Hủy</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-nv">Tải lên phiên bản mới</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Hủy đơn -->
+  <div class="modal-backdrop" id="modal-cancel-project" role="dialog" aria-modal="true" aria-labelledby="cancel-modal-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <strong id="cancel-modal-title">Hủy Đơn Hàng (Giữ nhật ký)</strong>
+        <button type="button" class="btn btn-sm" data-close-modal="modal-cancel-project" aria-label="Đóng hộp thoại">Đóng</button>
+      </div>
+      <form class="modal-body" id="form-cancel-project">
+        <p class="text-sm" style="margin-top:0;">Đơn <strong id="cancel-project-name"></strong> sẽ chuyển sang trạng thái Đã hủy và khóa chỉnh sửa (vẫn giữ lại lịch sử để đối chiếu).</p>
+        <div class="field">
+          <label for="cancel-reason">Lý do hủy (tùy chọn)</label>
+          <input class="input" id="cancel-reason" placeholder="VD: Khách đổi sang quy cách khác / dời lịch" />
+        </div>
+        <div class="actions-end">
+          <button type="button" class="btn" data-close-modal="modal-cancel-project">Quay lại</button>
+          <button type="submit" class="btn btn-danger" id="btn-submit-cancel">Xác nhận hủy đơn</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Cài đặt xưởng, Nhân sự & Bảo mật -->
+  <div class="modal-backdrop" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <strong id="settings-modal-title">Cài Đặt Xưởng, Nhân Sự &amp; Bảo Mật</strong>
+        <button type="button" class="btn btn-sm" data-close-modal="modal-settings" aria-label="Đóng hộp thoại">Đóng</button>
+      </div>
+      <div class="modal-body">
+        <div id="owner-settings-wrap">
+          <form id="form-settings">
+            <div class="field">
+              <label for="ws-input-name">Tên xưởng / công ty *</label>
+              <input class="input" id="ws-input-name" required />
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="ws-input-phone">Số Hotline / Zalo</label>
+                <input class="input" id="ws-input-phone" />
+              </div>
+              <div class="field">
+                <label for="ws-input-tagline">Dòng giới thiệu ngắn</label>
+                <input class="input" id="ws-input-tagline" />
+              </div>
+            </div>
+            <div class="kicker-label" style="margin:12px 0 6px;">Tài khoản ngân hàng nhận cọc (VietQR)</div>
+            <div class="field">
+              <label for="ws-input-bank-bin">Ngân hàng</label>
+              <select class="select" id="ws-input-bank-bin"></select>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="ws-input-bank-account">Số tài khoản</label>
+                <input class="input" id="ws-input-bank-account" placeholder="VD: 0909123456" />
+              </div>
+              <div class="field">
+                <label for="ws-input-bank-owner">Tên chủ tài khoản</label>
+                <input class="input" id="ws-input-bank-owner" placeholder="VD: NGUYEN VAN A" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="ws-input-tg-chat">Telegram Chat ID xưởng (tùy chọn — nhận báo ngay khi khách chốt / CK cọc)</label>
+              <input class="input" id="ws-input-tg-chat" placeholder="VD: -100... hoặc ID Telegram cá nhân" />
+            </div>
+            <div class="actions-end">
+              <button type="submit" class="btn btn-primary" id="btn-submit-settings">Lưu thông tin xưởng</button>
+            </div>
+          </form>
+
+          <!-- Quản lý nhân viên trong xưởng (Owner only) -->
+          <div id="members-section" style="margin-top:16px; padding-top:14px; border-top:1px solid var(--cm-line);">
+            <div class="kicker-label" style="margin-bottom:8px;">Tài khoản thợ / nhân viên / kế toán trong xưởng</div>
+            <div id="members-list" class="log-list" style="margin-bottom:10px;"></div>
+            <form id="form-add-member" class="callout callout-info">
+              <div class="text-xs" style="font-weight:700; margin-bottom:8px;">Thêm tài khoản nhân sự mới (Tối đa 20 người đang hoạt động)</div>
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="mem-name">Tên hiển thị *</label>
+                  <input class="input" id="mem-name" required placeholder="VD: Lan (Thu ngân)" />
+                </div>
+                <div class="field">
+                  <label for="mem-email">Email đăng nhập *</label>
+                  <input class="input" id="mem-email" type="email" required placeholder="lan@xuong.vn" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="mem-role">Vai trò phân quyền</label>
+                <select class="select" id="mem-role">
+                  <option value="staff">Thợ thiết kế / Kỹ thuật (tạo &amp; sửa bản vẽ, ẩn giá tiền)</option>
+                  <option value="accountant">Kế toán / Thu ngân (xem giá, xác nhận cọc &amp; hoàn tất tất toán)</option>
+                </select>
+              </div>
+              <div class="form-grid-2" style="align-items:end;">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="mem-pass">Mật khẩu (≥6 ký tự) *</label>
+                  <div class="pass-wrap">
+                    <input class="input" id="mem-pass" type="password" minlength="6" required />
+                    <button type="button" class="pass-toggle" data-toggle-pass="mem-pass">Hiện</button>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">+ Tạo tài khoản nhân sự</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div id="staff-notice-box" class="callout callout-warn text-sm" style="display:none; margin-bottom:12px;">
+          Bạn đang đăng nhập bằng tài khoản <strong id="staff-notice-role">Nhân viên</strong>. Chỉ chủ xưởng mới có quyền sửa thông tin ngân hàng nhận cọc, quản lý nhân sự hoặc xóa xưởng.
+        </div>
+
+        <div id="account-security-box" style="margin-top:16px; padding-top:14px; border-top:1px solid var(--cm-line);">
+          <div class="kicker-label" style="margin-bottom:8px;">Bảo mật tài khoản cá nhân</div>
+          <form id="form-change-password" style="margin-bottom:14px;">
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="cp-current">Mật khẩu hiện tại</label>
+                <div class="pass-wrap">
+                  <input class="input" id="cp-current" type="password" required />
+                  <button type="button" class="pass-toggle" data-toggle-pass="cp-current">Hiện</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="cp-next">Mật khẩu mới (≥6 ký tự)</label>
+                <div class="pass-wrap">
+                  <input class="input" id="cp-next" type="password" minlength="6" required />
+                  <button type="button" class="pass-toggle" data-toggle-pass="cp-next">Hiện</button>
+                </div>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-sm">Đổi mật khẩu (Không văng máy thợ khác)</button>
+          </form>
+
+          <form id="form-delete-account" class="callout callout-danger">
+            <div class="text-xs text-danger" style="font-weight:700; margin-bottom:6px;">Xóa vĩnh viễn tài khoản xưởng &amp; toàn bộ file thiết kế</div>
+            <div class="actions-row">
+              <div class="pass-wrap" style="flex:1; min-width:180px;">
+                <input class="input" id="del-acc-pass" type="password" aria-label="Nhập mật khẩu để xác nhận xóa xưởng" required placeholder="Nhập mật khẩu để xác nhận xóa" />
+                <button type="button" class="pass-toggle" data-toggle-pass="del-acc-pass">Hiện</button>
+              </div>
+              <button type="submit" class="btn btn-danger btn-sm">Xóa sạch dữ liệu</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Tạo đơn xong — Lấy link gửi Zalo ngay -->
+  <div class="modal-backdrop" id="modal-share-ready" role="dialog" aria-modal="true" aria-labelledby="share-ready-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <strong id="share-ready-title">Đã Tạo Phiếu Duyệt — Gửi Cho Khách</strong>
+        <button type="button" class="btn btn-sm" data-close-modal="modal-share-ready" aria-label="Đóng hộp thoại">Đóng</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-sm" style="margin-top:0;">Đơn <strong id="ready-project-title"></strong> đã sẵn sàng. Bấm nút bên dưới để chép tin nhắn mẫu + link gửi thẳng vào Zalo khách:</p>
+        <div class="callout callout-info" style="margin-bottom:12px;">
+          <code id="ready-share-url" class="text-xs break-all"></code>
+        </div>
+        <div class="actions-end">
+          <a id="ready-open-link" class="btn" href="#" target="_blank" rel="noopener">Mở xem thử</a>
+          <button type="button" class="btn btn-primary" id="btn-ready-copy-zalo">Copy tin nhắn + Link Zalo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Nâng cấp gói Pro -->
+  <div class="modal-backdrop" id="modal-upgrade" role="dialog" aria-modal="true" aria-labelledby="upgrade-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <strong id="upgrade-modal-title">Nâng Cấp Gói Xưởng Pro (99.000đ/tháng)</strong>
+        <button type="button" class="btn btn-sm" data-close-modal="modal-upgrade" aria-label="Đóng hộp thoại">Đóng</button>
+      </div>
+      <form class="modal-body" id="form-upgrade">
+        <div class="callout callout-info text-sm" style="margin-bottom:12px;">
+          <strong>Quyền lợi Gói Pro:</strong>
+          <ul style="margin:6px 0 0; padding-left:18px;">
+            <li>Tạo <strong>không giới hạn</strong> đơn duyệt mẫu &amp; phiên bản.</li>
+            <li>Lưu trữ chứng cứ chữ ký + nhật ký đối soát lâu dài.</li>
+            <li>Hỗ trợ kỹ thuật trực tiếp qua Zalo trong 15 phút.</li>
+          </ul>
+        </div>
+        <div class="field">
+          <label>Chọn thời hạn gói muốn gia hạn</label>
+          <div class="tabs" id="upg-plan-tabs">
+            <button type="button" class="tab-btn active" data-upg-term="1m">1 tháng (99k)</button>
+            <button type="button" class="tab-btn" data-upg-term="6m">6 tháng (499k)</button>
+            <button type="button" class="tab-btn" data-upg-term="1y">1 năm (890k)</button>
+          </div>
+        </div>
+        <div id="upg-bank-box" class="callout" style="background:var(--cm-surface-2); border:1px solid var(--cm-line); display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+          <img id="upg-qr-img" src="" alt="QR ChốtMẫu Pro" class="qr-frame" style="width:110px; height:110px; padding:4px;" />
+          <div style="flex:1; min-width:200px;" id="upg-bank-text" class="text-sm">
+            <div>Nội dung CK: <code id="upgrade-code" class="mono">CHOTMAU</code></div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="upg-phone">Số Zalo liên hệ kích hoạt nhanh *</label>
+          <input class="input" id="upg-phone" required placeholder="09xx xxx xxx" />
+        </div>
+        <div class="field">
+          <label for="upg-note">Ghi chú thêm (tùy chọn)</label>
+          <input class="input" id="upg-note" placeholder="VD: Đã CK 99k / đăng ký gói 6 tháng / cần xuất hóa đơn" />
+        </div>
+        <div id="upg-pending-msg" class="text-sm text-success" style="display:none; margin-bottom:10px; font-weight:600;"></div>
+        <div class="actions-end">
+          <button type="button" class="btn" data-close-modal="modal-upgrade">Để sau</button>
+          <button type="submit" class="btn btn-success" id="btn-submit-upgrade">Gửi yêu cầu kích hoạt Pro</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Xác nhận xóa đơn -->
+  <div class="modal-backdrop" id="modal-confirm-delete" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <strong id="delete-modal-title">Xác nhận xóa đơn</strong>
+        <button type="button" class="btn btn-sm" data-close-modal="modal-confirm-delete" aria-label="Đóng hộp thoại">Đóng</button>
+      </div>
+      <div class="modal-body">
+        <!-- Lucian UX/UI Prompt #436 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#436 -->
+        <div class="u436-ic" aria-hidden="true">
+          <svg viewBox="0 0 32 32">
+            <defs><clipPath id="u436-del-c"><rect x="-10" y="-30" width="52" height="40.5"/></clipPath></defs>
+            <g clip-path="url(#u436-del-c)"><g class="doc"><path d="M12.5 -1.5h5l3 3v8h-8z"/><path d="M14.5 3.5h3.5M14.5 6h3.5" stroke-width="1.2"/></g></g>
+            <g class="lid"><path d="M5.5 9.5h21"/><path d="M12.5 9V7a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 19.5 7v2"/></g>
+            <g class="bd"><path d="M8 10.5l1.3 14.6a2.4 2.4 0 0 0 2.4 2.2h8.6a2.4 2.4 0 0 0 2.4-2.2L24 10.5"/><path d="M13.5 15v7.5M18.5 15v7.5"/></g>
+          </svg>
+        </div>
+        <p class="text-sm" style="margin-top:0;">Bạn có chắc muốn xóa hẳn đơn <strong id="del-project-name"></strong>? Nếu muốn giữ lịch sử đối chiếu, hãy dùng nút <strong>Hủy đơn</strong>.</p>
+        <div class="actions-end">
+          <button type="button" class="btn" data-close-modal="modal-confirm-delete">Hủy</button>
+          <button type="button" class="btn btn-danger" id="btn-confirm-delete">Xóa vĩnh viễn</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="/vendor/gsap/gsap.min.js?v=15"></script>
+  <script defer src="/vendor/gsap/ScrollTrigger.min.js?v=15"></script>
+  <script defer src="/vendor/gsap/Flip.min.js?v=15"></script>
+  <script type="module" src="/js/lucian-v15.js?v=15"></script>
+  <script type="module" src="/js/studio.js?v=15"></script>
+</body>
+</html>

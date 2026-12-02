@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="vi" data-type="software">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="page-type" content="software" />
+  <meta name="site-kind" content="software" />
+  <script src="/js/theme-init.js?v=15"></script>
+  <title>Quản Trị Công Ty — ChốtMẫu Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/tokens.css?v=15" />
+  <link rel="stylesheet" href="/css/base.css?v=15" />
+  <link rel="stylesheet" href="/css/review-admin.css?v=15" />
+  <link rel="stylesheet" href="/css/lucian-v15.css?v=15" />
+</head>
+<body>
+  <a class="skip-link" href="#admin-main">Bỏ qua điều hướng</a>
+
+  <header class="topbar">
+    <div class="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">CM</div>
+        <div>
+          <div class="brand-title">ChốtMẫu • Cổng Điều Hành CEO &amp; Ops</div>
+          <div class="brand-sub">Quản lý xưởng, sổ thu tiền Pro, phân quyền, sao lưu &amp; giám sát hệ thống</div>
+        </div>
+      </div>
+      <div class="actions-row">
+        <a href="/" class="btn btn-sm">Trang chủ ChốtMẫu</a>
+        <button type="button" class="btn btn-sm" id="btn-admin-refresh" style="display:none;">Làm mới</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-admin-logout" style="display:none;">Đăng xuất Admin</button>
+        <!-- Lucian UX/UI Prompt #219 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#219 -->
+        <button type="button" class="ux u219-tg" data-theme-toggle aria-label="Chuyển giao diện Sáng / Tối" aria-pressed="false">
+          <svg class="u219-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></g></svg>
+          <svg class="u219-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.8A5.6 5.6 0 0 1 6.2 2.5a5.6 5.6 0 1 0 7.3 7.3z" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="admin-main">
+    <div id="admin-login-box" class="panel panel-narrow panel-ticket">
+      <div class="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="panel-header">
+        <span class="panel-title">Đăng Nhập Quản Trị Công Ty</span>
+      </div>
+      <form class="panel-body" id="admin-setup" hidden>
+        <p>Thiết lập tài khoản chủ sở hữu bằng khóa trong ADMIN_KEY hoặc data/.admin_key trên máy chủ.</p>
+        <label class="field">Khóa thiết lập<input class="input" name="key" type="password" required autocomplete="off"></label>
+        <button class="btn btn-primary">Bắt đầu thiết lập</button>
+      </form>
+      <form class="panel-body" id="form-admin-login" hidden>
+        <p id="admin-enroll-help" hidden>Trong ứng dụng xác thực, thêm tài khoản ChốtMẫu, chọn khóa theo thời gian và nhập khóa này: <code id="admin-seed"></code></p>
+        <label class="field">Tên đăng nhập<input class="input" name="username" autocomplete="username" required maxlength="100"></label>
+        <label class="field">Mật khẩu<input class="input" name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+        <label class="field">Mã xác thực<input class="input mono" name="code" autocomplete="one-time-code" required></label>
+        <p class="text-xs text-muted">Dùng mã 6 số từ ứng dụng xác thực. Nếu mất thiết bị, bạn có thể nhập một mã dự phòng.</p>
+        <button class="btn btn-primary" id="btn-admin-login">Đăng nhập</button>
+      </form>
+      <section class="panel-body" id="admin-recovery" hidden>
+        <strong>Lưu mã dự phòng</strong><p>Mỗi mã dùng được một lần cùng với mật khẩu. Lưu các mã ở nơi riêng tư trước khi tiếp tục.</p>
+        <pre id="admin-recovery-codes"></pre><button class="btn btn-primary" id="admin-recovery-done">Đã lưu mã · Vào Admin</button>
+      </section>
+    </div>
+
+    <div id="admin-dashboard" style="display:none;">
+      <details class="panel panel-body"><summary>Thiết bị đang đăng nhập</summary><div id="admin-sessions"></div></details>
+      <section class="stats-grid" aria-label="Tổng quan tài chính và hệ thống">
+        <div class="stat-card">
+          <div class="stat-label">Tổng Xưởng Thật</div>
+          <div class="stat-value" id="adm-stat-ws">0</div>
+          <div class="text-xs text-muted" id="adm-stat-pending">0 yêu cầu chờ</div>
+        </div>
+        <div class="stat-card stat-approved">
+          <div class="stat-label">Xưởng Đang Pro</div>
+          <div class="stat-value text-success" id="adm-stat-pro">0</div>
+          <div class="text-xs text-muted" id="adm-stat-expiring">0 sắp hết hạn</div>
+        </div>
+        <div class="stat-card stat-changes">
+          <div class="stat-label">Doanh Thu Tháng</div>
+          <div class="stat-value stat-value-sm text-primary" id="adm-stat-rev">0đ</div>
+          <div class="text-xs text-muted" id="adm-stat-total-rev">Lũy kế: 0đ</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Đơn / Dung Lượng</div>
+          <div class="stat-value stat-value-sm" id="adm-stat-storage">0</div>
+          <div class="text-xs text-muted" id="adm-stat-orphans">0 file thừa</div>
+        </div>
+      </section>
+
+      <div class="tabs" id="admin-tabs" role="tablist" aria-label="Danh mục quản trị" style="max-width:660px; margin-bottom:14px;">
+        <button type="button" class="tab-btn active" data-adm-tab="upgrades">1. Yêu cầu &amp; Sổ thu Pro</button>
+        <button type="button" class="tab-btn" data-adm-tab="workspaces">2. Danh sách Xưởng</button>
+        <button type="button" class="tab-btn" data-adm-tab="settings">3. Hệ thống, Backup &amp; Cài đặt</button>
+      </div>
+
+      <section id="adm-tab-upgrades">
+        <div class="panel" style="margin-bottom:16px;">
+          <div class="panel-header">
+            <span class="panel-title">Yêu Cầu Nâng Cấp Pro &amp; Gia Hạn</span>
+          </div>
+          <div class="panel-body" id="adm-upgrade-list">
+            <div class="u439-sk-wrap" aria-busy="true"><div class="u439-sk-card"><i class="u439-sk-bone u439-sk-thumb"></i><div class="u439-sk-lines"><i class="u439-sk-bone u439-sk-l1"></i><i class="u439-sk-bone u439-sk-l2"></i></div></div></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Sổ Giao Dịch Thu Tiền Gói Pro</span>
+            <a href="/api/admin/export/transactions.csv" class="btn btn-sm" target="_blank" rel="noopener">Xuất CSV Giao dịch</a>
+          </div>
+          <div class="panel-body" id="adm-tx-list">
+            <div class="empty-state">Chưa có giao dịch thu tiền nào.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel is-hidden" id="adm-tab-workspaces">
+        <div class="panel-header" style="flex-wrap:wrap;">
+          <span class="panel-title">Danh Sách Toàn Bộ Xưởng</span>
+          <div class="actions-row">
+            <div class="tabs" id="adm-ws-filter-tabs" role="tablist" aria-label="Lọc trạng thái xưởng">
+              <button type="button" class="tab-btn active" data-adm-filter="all">Tất cả</button>
+              <button type="button" class="tab-btn" data-adm-filter="free">Free</button>
+              <button type="button" class="tab-btn" data-adm-filter="pro">Pro</button>
+              <button type="button" class="tab-btn" data-adm-filter="expiring">Sắp hết hạn</button>
+              <button type="button" class="tab-btn" data-adm-filter="suspended">Đang khóa</button>
+              <button type="button" class="tab-btn" data-adm-filter="expired">Hết hạn</button>
+            </div>
+            <input class="input" id="adm-ws-search" type="search" aria-label="Tìm tên xưởng, email, slug, SĐT" placeholder="Tìm xưởng, email, SĐT..." style="width:200px;" />
+            <button type="button" class="btn btn-sm" id="btn-clear-ws-search">Xóa lọc</button>
+            <a href="/api/admin/export/workspaces.csv" class="btn btn-sm" target="_blank" rel="noopener">Xuất CSV</a>
+          </div>
+        </div>
+        <div class="panel-body" id="adm-ws-list">
+          <div class="u439-sk-wrap" aria-busy="true"><div class="u439-sk-card"><i class="u439-sk-bone u439-sk-thumb"></i><div class="u439-sk-lines"><i class="u439-sk-bone u439-sk-l1"></i><i class="u439-sk-bone u439-sk-l2"></i></div></div></div>
+        </div>
+      </section>
+
+      <section id="adm-tab-settings" class="is-hidden">
+        <div class="panel" style="margin-bottom:16px;">
+          <div class="panel-header">
+            <span class="panel-title">Giám Sát Hệ Thống, Dọn File &amp; Sao Lưu (Ops)</span>
+            <div class="actions-row">
+              <button type="button" class="btn btn-sm" id="btn-adm-cleanup">Dọn file thừa</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-adm-backup">Chạy Backup ngay</button>
+            </div>
+          </div>
+          <div class="panel-body" id="adm-ops-box">
+            <div class="u439-sk-wrap" aria-busy="true"><div class="u439-sk-card"><i class="u439-sk-bone u439-sk-thumb"></i><div class="u439-sk-lines"><i class="u439-sk-bone u439-sk-l1"></i><i class="u439-sk-bone u439-sk-l2"></i></div></div></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Cài Đặt Ngân Hàng Thu Tiền Pro &amp; Thông Báo Telegram</span>
+          </div>
+          <form class="panel-body" id="form-admin-settings">
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="adm-bank-bin">Ngân hàng nhận tiền Pro</label>
+                <select class="select" id="adm-bank-bin"></select>
+              </div>
+              <div class="field">
+                <label for="adm-bank-account">Số tài khoản nhận tiền Pro</label>
+                <input class="input" id="adm-bank-account" placeholder="VD: 0909xxxxxx" />
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="adm-bank-owner">Tên chủ tài khoản</label>
+                <input class="input" id="adm-bank-owner" placeholder="VD: NGUYEN VAN A" />
+              </div>
+              <div class="field">
+                <label for="adm-support-phone">Số Zalo / Hotline hỗ trợ công ty</label>
+                <input class="input" id="adm-support-phone" placeholder="0909 123 456" />
+              </div>
+            </div>
+
+            <div id="adm-qr-preview" class="callout callout-info" style="margin-bottom:14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;"></div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
+              <div class="field">
+                <label for="adm-price-1m">Giá 1 tháng (VNĐ)</label>
+                <input class="input" id="adm-price-1m" type="number" min="1000" step="1000" />
+              </div>
+              <div class="field">
+                <label for="adm-price-6m">Giá 6 tháng (VNĐ)</label>
+                <input class="input" id="adm-price-6m" type="number" min="1000" step="1000" />
+              </div>
+              <div class="field">
+                <label for="adm-price-1y">Giá 1 năm (VNĐ)</label>
+                <input class="input" id="adm-price-1y" type="number" min="1000" step="1000" />
+              </div>
+            </div>
+            <div style="border-top:1px solid var(--cm-line); padding-top:12px; margin-top:4px;" class="form-grid-2">
+              <div class="field">
+                <label for="adm-tg-token">Telegram Bot Token (dùng cho Admin &amp; Xưởng)</label>
+                <div class="pass-wrap">
+                  <input class="input" id="adm-tg-token" type="password" placeholder="123456:ABC-DEF..." autocomplete="off" />
+                  <button type="button" class="pass-toggle" data-toggle-pass="adm-tg-token">Hiện</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="adm-tg-chat">Telegram Chat ID công ty</label>
+                <input class="input" id="adm-tg-chat" placeholder="-100... hoặc ID cá nhân" />
+              </div>
+            </div>
+            <div class="actions-end">
+              <button type="button" class="btn" id="btn-test-tg">Gửi tin test Telegram</button>
+              <button type="submit" class="btn btn-primary" id="btn-submit-adm-settings">Lưu cài đặt hệ thống</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Modal: Xác nhận thao tác quản trị -->
+  <div class="modal-backdrop" id="modal-adm-confirm" role="dialog" aria-modal="true" aria-labelledby="adm-confirm-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <strong id="adm-confirm-title">Xác nhận thao tác</strong>
+        <button type="button" class="btn btn-sm" data-close-modal="modal-adm-confirm" aria-label="Đóng hộp thoại">Đóng</button>
+      </div>
+      <div class="modal-body">
+        <p id="adm-confirm-desc" class="text-sm" style="margin-top:0;"></p>
+        <label id="adm-reference-field" hidden>Mã giao dịch trên sao kê ngân hàng
+          <input id="adm-bank-reference" maxlength="100" autocomplete="off" placeholder="Nhập mã giao dịch đã nhận tiền">
+        </label>
+        <div class="actions-end">
+          <button type="button" class="btn" data-close-modal="modal-adm-confirm">Hủy</button>
+          <button type="button" class="btn btn-danger" id="btn-adm-confirm-ok">Xác nhận</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="/vendor/gsap/gsap.min.js?v=15"></script>
+  <script defer src="/vendor/gsap/Flip.min.js?v=15"></script>
+  <script type="module" src="/js/lucian-v15.js?v=15"></script>
+  <script type="module" src="/js/admin.js?v=15"></script>
+</body>
+</html>

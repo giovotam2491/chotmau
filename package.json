@@ -1,0 +1,17 @@
+{
+  "name": "chotmau-mvp",
+  "version": "1.0.0",
+  "description": "ChốtMẫu - Cổng duyệt mẫu thiết kế, in ấn & nghiệm thu thi công qua link chống sai đơn",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "backup": "node src/backup.js",
+    "test": "node --test test/api.test.js"
+  },
+  "dependencies": {
+    "@sentry/node": "^11.18.0",
+    "gsap": "^3.15.1",
+    "pdfjs-dist": "^6.5.438",
+    "three": "^0.187.0"
+  }
+}
