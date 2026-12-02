@@ -36,3 +36,6 @@ vault/
 !/src/
 !/public/
 !/test/
+
+!/pnpm-workspace.yaml
+!/compose.postgres.yml

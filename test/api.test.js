@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -40,6 +41,16 @@ async function enrollTestOwner(baseUrl, key) {
 
 async function startTestServer() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chotmau-test-'));
+  const postgresDbs = [];
+  if (process.env.DB_ENGINE === 'postgres') {
+    if (process.env.DATABASE_URL) throw new Error('Use local PGHOST/PGUSER for isolated tests');
+    for (const key of ['PGDATABASE', 'PGRESTORE_DATABASE']) {
+      const name = 'cm_test_' + crypto.randomBytes(10).toString('hex');
+      execFileSync('createdb', ['-w', name]);
+      postgresDbs.push(name);
+      process.env[key] = name;
+    }
+  }
   const { server, db, adminKey } = createApp({ dataDir: tempDir, adminKey: 'test-admin-secret-key' });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
@@ -53,6 +64,7 @@ async function startTestServer() {
     cleanup: async () => {
       await new Promise((resolve) => server.close(resolve));
       db.close();
+      for (const name of postgresDbs) execFileSync('dropdb', ['-w', name]);
       fs.rmSync(tempDir, { recursive: true, force: true });
     },
   };

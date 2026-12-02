@@ -1,8 +1,11 @@
 FROM node:26-alpine
 
 WORKDIR /app
-COPY package.json pnpm-lock.yaml ./
-RUN corepack enable && pnpm install --prod --frozen-lockfile
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN apk add --no-cache libpq postgresql-client \
+    && apk add --no-cache --virtual .build-deps build-base python3 postgresql-dev \
+    && npm install -g pnpm@12.22.0 && pnpm install --prod --frozen-lockfile \
+    && apk del .build-deps
 
 COPY src ./src
 COPY public ./public

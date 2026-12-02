@@ -1,3 +1,5 @@
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +28,8 @@ function dirSizeBytes(targetPath) {
 export async function runBackupSnapshot(dataDir, { maxKeep = 5 } = {}) {
   const resolvedDir = path.resolve(dataDir);
   const dbPath = path.join(resolvedDir, 'chotmau.sqlite');
-  if (!fs.existsSync(dbPath)) {
+  const postgres = process.env.DB_ENGINE === 'postgres';
+  if (!postgres && !fs.existsSync(dbPath)) {
     throw new Error(`Chưa có database tại ${dbPath}`);
   }
 
@@ -38,11 +41,17 @@ export async function runBackupSnapshot(dataDir, { maxKeep = 5 } = {}) {
   const backupDir = path.join(backupsRoot, stamp);
   fs.mkdirSync(backupDir, { recursive: true });
 
-  const sourceDb = new DatabaseSync(dbPath, { readOnly: true });
-  try {
-    await backup(sourceDb, path.join(backupDir, 'chotmau.sqlite'));
-  } finally {
-    sourceDb.close();
+  if (postgres) {
+    await promisify(execFile)('pg_dump', ['-w', '-Fc', '-f', path.join(backupDir, 'postgres.dump')], {
+      env: { ...process.env, PGDATABASE: process.env.DATABASE_URL || process.env.PGDATABASE },
+    });
+  } else {
+    const sourceDb = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      await backup(sourceDb, path.join(backupDir, 'chotmau.sqlite'));
+    } finally {
+      sourceDb.close();
+    }
   }
 
   const uploadsDir = path.join(resolvedDir, 'uploads');
@@ -98,6 +107,18 @@ export function listBackups(dataDir) {
  */
 export function restoreBackupSnapshot(backupDir, targetDataDir) {
   const srcBackup = path.resolve(backupDir);
+  const dump = path.join(srcBackup, 'postgres.dump');
+  if (fs.existsSync(dump)) {
+    const target = process.env.PGRESTORE_DATABASE;
+    if (!target) throw new Error('PGRESTORE_DATABASE must name a separate empty database');
+    const dest = path.resolve(targetDataDir);
+    if (fs.existsSync(dest) && fs.readdirSync(dest).length) throw new Error('Restore directory must be empty');
+    execFileSync('pg_restore', ['-w', '--exit-on-error', '--single-transaction', '-d', target, dump]);
+    fs.mkdirSync(dest, { recursive: true });
+    const uploads = path.join(srcBackup, 'uploads');
+    if (fs.existsSync(uploads)) fs.cpSync(uploads, path.join(dest, 'uploads'), { recursive: true });
+    return { ok: true, integrity: 'ok', targetDir: dest, sizeBytes: dirSizeBytes(dest) };
+  }
   const srcDbPath = path.join(srcBackup, 'chotmau.sqlite');
   if (!fs.existsSync(srcDbPath)) {
     throw new Error(`Không tìm thấy file database backup tại ${srcDbPath}`);

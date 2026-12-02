@@ -1,3 +1,4 @@
+import { openPostgres } from './postgres/database.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -12,6 +13,11 @@ export function createDatabase(dataDir) {
   const uploadsDir = path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
 
+  if (process.env.DB_ENGINE === 'postgres') {
+    const db = openPostgres();
+    seedDemoData(db, uploadsDir);
+    return { db, uploadsDir };
+  }
   const dbPath = path.join(dataDir, 'chotmau.sqlite');
   const db = new DatabaseSync(dbPath);
 

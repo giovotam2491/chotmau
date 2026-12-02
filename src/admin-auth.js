@@ -29,7 +29,7 @@ function fail(message, statusCode = 403) {
 }
 
 export function createAdminAuth(db) {
-  db.exec(`
+  if (db.engine !== 'postgres') db.exec(`
     CREATE TABLE IF NOT EXISTS admin_accounts (
       id INTEGER PRIMARY KEY CHECK(id = 1), username TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL, secret BLOB NOT NULL, last_step INTEGER NOT NULL
