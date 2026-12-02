@@ -22,3 +22,17 @@ Thumbs.db
 
 # Internal company records and customer CRM
 vault/
+
+# Track only application source, tests and runtime/build configuration.
+/*
+!/.gitignore
+!/.dockerignore
+!/.env.example
+!/Caddyfile
+!/Dockerfile
+!/docker-compose.yml
+!/package.json
+!/pnpm-lock.yaml
+!/src/
+!/public/
+!/test/
