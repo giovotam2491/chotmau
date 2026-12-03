@@ -6,7 +6,12 @@
   "scripts": {
     "start": "node src/server.js",
     "backup": "node src/backup.js",
-    "test": "node --test test/api.test.js"
+    "test": "node --test test/api.test.js",
+    "build": "vite build --config src/studio/vite.config.mjs",
+    "typecheck": "tsc -p src/studio/tsconfig.json",
+    "prestart": "pnpm build",
+    "check": "pnpm typecheck && pnpm build && pnpm test",
+    "test:browser": "playwright test test/browser/studio.spec.mjs --workers=1"
   },
   "dependencies": {
     "@sentry/node": "^11.18.0",
@@ -14,6 +19,15 @@
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "pg-native": "^3.9.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "5.9.3",
+    "vite": "^8.4.0"
   }
 }

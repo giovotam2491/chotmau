@@ -6,3 +6,6 @@ test
 vault
 graphify-out
 scripts
+.env
+.env.*
+public/dist

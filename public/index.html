@@ -677,20 +677,7 @@
 
       <section class="studio-grid">
         <aside class="panel no-print" aria-label="Danh sách đơn hàng">
-          <div class="filter-bar">
-            <input type="search" class="input" id="search-input" aria-label="Tìm tên đơn, tên khách, quy cách" placeholder="Tìm tên đơn, tên khách, quy cách..." />
-            <div class="tabs" id="filter-tabs" role="tablist" aria-label="Lọc trạng thái đơn">
-              <button type="button" class="tab-btn active" data-filter="all">Tất cả</button>
-              <button type="button" class="tab-btn" data-filter="pending_review">Chờ duyệt</button>
-              <button type="button" class="tab-btn" data-filter="changes_requested">Cần sửa</button>
-              <button type="button" class="tab-btn" data-filter="approved">Đã duyệt</button>
-              <button type="button" class="tab-btn" data-filter="completed">Hoàn tất</button>
-              <button type="button" class="tab-btn" data-filter="cancelled">Đã hủy</button>
-            </div>
-          </div>
-          <div class="project-list" id="project-list">
-            <div class="empty-state">Đang tải danh sách đơn...</div>
-          </div>
+          <div id="studio-orders-root"><div class="empty-state">Đang tải danh sách đơn...</div></div>
         </aside>
 
         <section class="panel" id="project-detail" aria-label="Chi tiết phiếu duyệt mẫu">

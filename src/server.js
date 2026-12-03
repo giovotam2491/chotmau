@@ -913,7 +913,7 @@ if (process.argv[1] === __filename) {
     ? path.resolve(process.env.DATA_DIR)
     : path.resolve(__dirname, '..', 'data');
   const { server, db, store } = createApp({ dataDir: resolvedDataDir });
-  server.listen(port, '0.0.0.0', () => {
+  server.listen(port, process.env.HOST || '0.0.0.0', () => {
     console.log(`ChốtMẫu server đang chạy tại http://localhost:${port}`);
     console.log(`Cổng Admin công ty: http://localhost:${port}/admin (Admin Key đọc từ biến môi trường ADMIN_KEY hoặc data/.admin_key)`);
   });

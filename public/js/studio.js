@@ -62,10 +62,7 @@ const els = {
   statPending: document.getElementById('stat-pending'),
   statChanges: document.getElementById('stat-changes'),
   statApproved: document.getElementById('stat-approved'),
-  projectList: document.getElementById('project-list'),
   projectDetail: document.getElementById('project-detail'),
-  searchInput: document.getElementById('search-input'),
-  filterTabs: document.getElementById('filter-tabs'),
 };
 
 initModalCloseButtons();
@@ -123,9 +120,6 @@ function setFilter(nextFilter) {
   state.filter = nextFilter || 'all';
   document.querySelectorAll('.stat-card[data-filter]').forEach((card) => {
     card.classList.toggle('active', card.dataset.filter === state.filter);
-  });
-  els.filterTabs?.querySelectorAll('.tab-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.filter === state.filter);
   });
   renderProjectList();
 }
@@ -582,7 +576,12 @@ async function bootstrap() {
   await enterStudio();
 }
 
+let renderOrders;
 async function enterStudio() {
+  if (!renderOrders) {
+    const { mountOrders } = await import('/dist/studio-orders.js');
+    renderOrders ??= mountOrders(document.getElementById('studio-orders-root'));
+  }
   const prjRes = await apiFetch('/api/projects');
   state.projects = prjRes.projects;
   renderWorkspace();
@@ -661,85 +660,22 @@ function renderStats() {
   els.statChanges.textContent = String(changesCount);
   els.statApproved.textContent = String(approvedCount + completedCount);
 
-  const countMap = {
-    all: all.length,
-    pending_review: pendingCount,
-    changes_requested: changesCount,
-    approved: approvedCount,
-    completed: completedCount,
-    cancelled: cancelledCount,
-  };
-  const labelMap = {
-    all: 'Tất cả',
-    pending_review: 'Chờ duyệt',
-    changes_requested: 'Cần sửa',
-    approved: 'Đã duyệt',
-    completed: 'Hoàn tất',
-    cancelled: 'Đã hủy',
-  };
-  els.filterTabs?.querySelectorAll('.tab-btn').forEach((btn) => {
-    const key = btn.dataset.filter;
-    if (key in countMap) {
-      btn.textContent = `${labelMap[key]} (${countMap[key]})`;
-    }
-  });
 }
 
 function renderProjectList() {
-  const q = state.search.trim().toLowerCase();
-  const filtered = state.projects.filter((p) => {
-    if (state.filter !== 'all' && p.status !== state.filter) return false;
-    if (
-      q
-      && !p.title.toLowerCase().includes(q)
-      && !p.client_name.toLowerCase().includes(q)
-      && !(p.spec_material || '').toLowerCase().includes(q)
-    ) {
-      return false;
-    }
-    return true;
-  });
-
-  if (filtered.length === 0) {
-    els.projectList.innerHTML = '<div class="empty-state">Chưa có đơn nào khớp bộ lọc.</div>';
-    return;
-  }
-
-  els.projectList.innerHTML = filtered
-    .map((p) => {
-      const meta = statusMeta(p.status);
-      const depMeta = depositStatusMeta(p.deposit_amount, p.deposit_status);
-      const active = p.id === state.selectedProjectId ? ' active' : '';
-      return `
-        <button type="button" class="project-item${active}" data-project-id="${escapeHtml(p.id)}">
-          <img class="project-thumb" src="${escapeHtml(p.latest_image_url || '')}" alt="Ảnh xem trước ${escapeHtml(p.title)}" />
-          <div style="min-width:0; flex:1;">
-            <div class="project-item-title">${escapeHtml(p.title)}</div>
-            <div class="project-item-meta">
-              <span>${escapeHtml(p.client_name)}</span>
-              <span>• V${p.latest_version_number || 1}</span>
-              ${p.due_date ? `<span>• Hẹn ${escapeHtml(p.due_date)}</span>` : ''}
-              ${canViewFinance() && p.total_amount > 0 ? `<span class="mono">• ${escapeHtml(formatVnd(p.total_amount))}</span>` : ''}
-              ${p.has_pin ? '<span>• PIN</span>' : ''}
-              ${p.open_pin_count > 0 ? `<span>• ${p.open_pin_count} góp ý</span>` : ''}
-            </div>
-            <div class="actions-row" style="margin-top:6px;">
-              <span class="badge ${meta.cls}">${meta.label}</span>
-              ${canViewFinance() && depMeta ? `<span class="badge ${depMeta.cls}">${depMeta.label}</span>` : ''}
-            </div>
-          </div>
-        </button>
-      `;
-    })
-    .join('');
-
-  els.projectList.querySelectorAll('[data-project-id]').forEach((el) => {
-    el.addEventListener('click', async () => {
-      await selectProject(el.dataset.projectId);
-      if (window.innerWidth <= 960) {
-        els.projectDetail.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    });
+  renderOrders?.({
+    projects: state.projects, selected: state.selectedProjectId, filter: state.filter,
+    search: state.search, finance: canViewFinance(), statusMeta, depositStatusMeta, formatVnd,
+    onFilter: setFilter,
+    onSearch(value) { state.search = value; renderProjectList(); },
+    async onSelect(id) {
+      try {
+        await selectProject(id);
+        if (window.innerWidth <= 960 && state.selectedProjectId === id) {
+          els.projectDetail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } catch (error) { showToast(error.message, 'error'); }
+    },
   });
 }
 
@@ -751,6 +687,7 @@ async function selectProject(projectId, keepVersion = false) {
   renderProjectList();
 
   const { project } = await apiFetch(`/api/projects/${encodeURIComponent(projectId)}`);
+  if (state.selectedProjectId !== projectId) return;
   state.selectedDetail = project;
   if (!keepVersion || !project.versions.some((v) => v.id === state.activeVersionId)) {
     const latest = project.versions[project.versions.length - 1];
@@ -1676,16 +1613,6 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
   state.selectedProjectId = null;
   state.selectedDetail = null;
   await bootstrap();
-});
-
-// Studio filter & search listeners
-els.searchInput.addEventListener('input', (e) => {
-  state.search = e.target.value;
-  renderProjectList();
-});
-
-els.filterTabs.querySelectorAll('.tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => setFilter(btn.dataset.filter));
 });
 
 document.querySelectorAll('.stat-card[data-filter]').forEach((card) => {

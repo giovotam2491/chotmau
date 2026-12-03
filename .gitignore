@@ -39,3 +39,4 @@ vault/
 
 !/pnpm-workspace.yaml
 !/compose.postgres.yml
+/public/dist/
