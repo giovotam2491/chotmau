@@ -1,4 +1,4 @@
-import { apiFetch } from './common.js';
+import { apiFetch } from './common.ts';
 
 export type Term = '1m' | '6m' | '1y';
 export const daysByTerm: Record<Term, number> = { '1m': 30, '6m': 180, '1y': 365 };

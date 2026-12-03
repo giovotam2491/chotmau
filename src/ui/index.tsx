@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { initializeStudio } from '../studio/studio.jsx';
+import { initializeStudio } from '../studio/studio.tsx';
 import { Landing } from './landing';
 import { StudioDialogs, StudioWorkspace } from './studio-layout';
 

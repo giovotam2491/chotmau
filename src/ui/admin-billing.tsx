@@ -1,6 +1,6 @@
-import { SegmentedTabs } from './interactions.jsx';
+import { SegmentedTabs } from './interactions.tsx';
 import { useState } from 'react';
-import { formatDateTime, formatVnd, showToast } from './common.js';
+import { formatDateTime, formatVnd, showToast } from './common.ts';
 import {
   daysByTerm,
   formatBytes,

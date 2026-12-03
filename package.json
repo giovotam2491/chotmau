@@ -4,15 +4,18 @@
   "description": "ChốtMẫu - Cổng duyệt mẫu thiết kế, in ấn & nghiệm thu thi công qua link chống sai đơn",
   "type": "module",
   "scripts": {
-    "start": "node src/server.js",
-    "backup": "node src/backup.js",
+    "start": "node build/server/src/server.js",
+    "backup": "node --env-file-if-exists=.env build/server/src/backup.js",
     "pretest": "pnpm build",
-    "test": "node --test test/api.test.js",
-    "build": "vite build --config src/studio/vite.config.mjs",
-    "typecheck": "tsc -p src/studio/tsconfig.json",
+    "test": "tsc -p tsconfig.test.json --noEmit false && node --test build/server/test/api.test.js",
+    "build": "pnpm build:server && pnpm build:web",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p src/studio/tsconfig.json && tsc -p tsconfig.test.json",
     "prestart": "pnpm build",
     "check": "pnpm typecheck && pnpm test",
-    "test:browser": "playwright test test/browser/studio.spec.mjs --workers=1"
+    "test:browser": "playwright test test/browser/studio.spec.ts --workers=1",
+    "prebackup": "pnpm build:server",
+    "build:web": "vite build --config src/studio/vite.config.ts",
+    "build:server": "tsc -p tsconfig.server.json"
   },
   "dependencies": {
     "@sentry/node": "^11.18.0",
@@ -26,8 +29,11 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "~0.187.0",
     "typescript": "5.9.3",
     "vite": "^8.4.0"
   }

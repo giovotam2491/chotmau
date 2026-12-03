@@ -1,7 +1,7 @@
-import { ThemeToggle, SegmentedTabs, animateDelete } from './interactions.jsx';
+import { ThemeToggle, SegmentedTabs, animateDelete } from './interactions.tsx';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { formatVnd, showToast } from './common.js';
+import { formatVnd, showToast } from './common.ts';
 import { formatBytes, message, request, type Action, type Dashboard, type Sessions } from './admin-data';
 import { Billing, Workspaces } from './admin-billing';
 import { AdminSettings } from './admin-settings';

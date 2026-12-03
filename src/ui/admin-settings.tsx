@@ -6,7 +6,7 @@ import {
   formatDateTime,
   formatVnd,
   showToast,
-} from './common.js';
+} from './common.ts';
 import { formatBytes, message, request, type Settings, type SystemHealth } from './admin-data';
 
 function Ops({ health: h, reload }: { health: SystemHealth; reload: () => Promise<void> }) {

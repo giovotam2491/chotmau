@@ -40,3 +40,7 @@ vault/
 !/pnpm-workspace.yaml
 !/compose.postgres.yml
 /public/dist/
+
+!/tsconfig.server.json
+!/tsconfig.test.json
+__pycache__/

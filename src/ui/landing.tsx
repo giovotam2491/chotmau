@@ -1,9 +1,9 @@
-import { apiFetch } from './common.js';
-import { Announcement, HeroTitle, MagneticButton, MagneticDemo } from './landing-interactions.jsx';
-import { HeroProof } from '../studio/hero-proof.jsx';
-import { PasswordField } from '../studio/dialogs.jsx';
-import { ThemeToggle, SegmentedTabs } from './interactions.jsx';
-import * as studio from '../studio/studio.jsx';
+import { apiFetch } from './common.ts';
+import { Announcement, HeroTitle, MagneticButton, MagneticDemo } from './landing-interactions.tsx';
+import { HeroProof } from '../studio/hero-proof.tsx';
+import { PasswordField } from '../studio/dialogs.tsx';
+import { ThemeToggle, SegmentedTabs } from './interactions.tsx';
+import * as studio from '../studio/studio.tsx';
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 
 const navigation = [
@@ -624,7 +624,7 @@ export function Landing() {
   const [supportUrl, setSupportUrl] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch('/api/billing/info', {signal: controller.signal}).then(info => {
+    apiFetch<{billing?: {support_phone?: string}; support_phone?: string}>('/api/billing/info', {signal: controller.signal}).then(info => {
       const digits = String(info?.billing?.support_phone || info?.support_phone || '').replace(/\D/g, '');
       if (digits) setSupportUrl('https://zalo.me/' + digits);
     }).catch(() => {});

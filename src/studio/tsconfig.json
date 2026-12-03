@@ -7,10 +7,12 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "allowJs": true
+    "allowImportingTsExtensions": true
   },
   "include": [
-    "*.tsx",
-    "../ui/**/*"
+    "**/*.ts",
+    "**/*.tsx",
+    "../ui/**/*.ts",
+    "../ui/**/*.tsx"
   ]
 }

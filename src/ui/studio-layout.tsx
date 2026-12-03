@@ -1,9 +1,9 @@
-import { formatDateTime, formatVnd, VIETQR_BANKS } from './common.js';
-import { UploadDropzone } from './upload-dropzone.jsx';
-import { DialogBackdrop, PasswordField, useActiveDialog } from '../studio/dialogs.jsx';
-import { ThemeToggle, SegmentedTabs, SwitchRow, animateDelete } from './interactions.jsx';
+import { formatDateTime, formatVnd, VIETQR_BANKS } from './common.ts';
+import { UploadDropzone } from './upload-dropzone.tsx';
+import { DialogBackdrop, PasswordField, useActiveDialog } from '../studio/dialogs.tsx';
+import { ThemeToggle, SegmentedTabs, SwitchRow, animateDelete } from './interactions.tsx';
 import { useState, useSyncExternalStore } from 'react';
-import * as studio from '../studio/studio.jsx';
+import * as studio from '../studio/studio.tsx';
 export function StudioWorkspace() {
   const visible = studio.useWorkspaceVisible();
   const summary = useSyncExternalStore(studio.subscribeSummary, studio.getSummary);
@@ -468,7 +468,7 @@ export function Upgrade() {
               <li>Hỗ trợ kỹ thuật trực tiếp qua Zalo trong 15 phút.</li>
             </ul>
           </div>
-          <studio.UpgradePayment ws={workspace} cfg={billing} term={term} setTerm={setTerm} />
+          {workspace && <studio.UpgradePayment ws={workspace} cfg={billing} term={term} setTerm={setTerm} />}
           <div className="field">
             <label htmlFor="upg-phone">Số Zalo liên hệ kích hoạt nhanh *</label>
             <input className="input" id="upg-phone" name="upg-phone" defaultValue={workspace?.phone || ""} required placeholder="09xx xxx xxx" />

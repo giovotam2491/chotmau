@@ -30,3 +30,31 @@ export interface Workspace {
   is_demo: boolean;
   pending_upgrade?: { created_at: string };
 }
+
+export interface Member {
+  id: string;
+  role: string;
+  name: string;
+  email: string;
+  is_active: boolean;
+}
+
+export interface StudioWorkspace extends Workspace {
+  current_member?: Member;
+  plan: string;
+  plan_expired: boolean;
+  project_count: number;
+  plan_limit: number;
+  days_remaining: number | null;
+  slug: string;
+}
+
+export interface BillingConfig {
+  price_1m?: number;
+  price_6m?: number;
+  price_1y?: number;
+  billing_bank_bin?: string;
+  billing_bank_account?: string;
+  billing_bank_owner?: string;
+  support_phone?: string;
+}
