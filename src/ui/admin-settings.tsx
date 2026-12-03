@@ -6,7 +6,7 @@ import {
   formatDateTime,
   formatVnd,
   showToast,
-} from '/js/common.js?v=15';
+} from './common.js';
 import { formatBytes, message, request, type Settings, type SystemHealth } from './admin-data';
 
 function Ops({ health: h, reload }: { health: SystemHealth; reload: () => Promise<void> }) {
@@ -60,7 +60,7 @@ function Ops({ health: h, reload }: { health: SystemHealth; reload: () => Promis
       <div id="adm-ops-box" className="panel-body">
         <div className="summary-strip" style={{ marginBottom: 12 }}>
           {[
-            ['Database SQLite (+WAL)', formatBytes(h.dbBytes)],
+            ['Database PostgreSQL', formatBytes(h.dbBytes)],
             ['Thư mục ảnh Uploads', `${h.fileCount} file • ${formatBytes(h.uploadsBytes)}`],
             ['File mồ côi chưa gắn đơn', `${h.orphanCount} file • ${formatBytes(h.orphanBytes)}`],
             ['Ổ đĩa trống & Proxy', `${diskText} • ${h.trustProxyEnabled ? 'PROXY=1' : 'Direct'}`],

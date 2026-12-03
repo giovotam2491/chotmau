@@ -33,18 +33,6 @@ export function formatVnd(amount) {
   return `${Number(amount || 0).toLocaleString('vi-VN')}đ`;
 }
 
-export function bindMoneyPreview(inputId, previewId) {
-  const input = document.getElementById(inputId);
-  const preview = document.getElementById(previewId);
-  if (!input || !preview) return;
-  const sync = () => {
-    const val = Math.max(0, Math.round(Number(input.value || 0)));
-    preview.textContent = val > 0 ? `Bằng số: ${formatVnd(val)}` : '';
-  };
-  input.addEventListener('input', sync);
-  sync();
-}
-
 export function buildVietQrUrl({ bankBin, accountNo, accountName, amount, info }) {
   if (!bankBin || !accountNo) return '';
   const qs = new URLSearchParams();
@@ -64,171 +52,6 @@ export function depositStatusMeta(depositAmount, depositStatus) {
     default:
       return { label: `Cần cọc ${formatVnd(depositAmount)}`, cls: 'badge-pending' };
   }
-}
-
-let lastModalTrigger = null;
-
-function getModalFocusables(container) {
-  const selector = [
-    'a[href]',
-    'button:not([disabled])',
-    'input:not([type="hidden"]):not([disabled])',
-    'select:not([disabled])',
-    'textarea:not([disabled])',
-    '[tabindex]:not([tabindex="-1"])',
-  ].join(',');
-  return Array.from(container.querySelectorAll(selector)).filter((el) => {
-    if (!(el instanceof HTMLElement)) return false;
-    if (el.closest('[inert], [hidden]')) return false;
-    const style = window.getComputedStyle(el);
-    return style.display !== 'none' && style.visibility !== 'hidden' && el.getClientRects().length > 0;
-  });
-}
-
-function syncModalBackgroundState() {
-  const openBackdrops = Array.from(document.querySelectorAll('.modal-backdrop.open'));
-  const activeBackdrop = openBackdrops[openBackdrops.length - 1] || null;
-  document.body.classList.toggle('modal-open', Boolean(activeBackdrop));
-
-  Array.from(document.body.children).forEach((child) => {
-    if (!(child instanceof HTMLElement)) return;
-    if (child.classList.contains('toast-container')) return;
-
-    if (!activeBackdrop) {
-      if (child.dataset.modalInert === '1') {
-        if ('inert' in child) child.inert = false;
-        if (child.dataset.prevAriaHidden !== undefined) {
-          if (child.dataset.prevAriaHidden === '') child.removeAttribute('aria-hidden');
-          else child.setAttribute('aria-hidden', child.dataset.prevAriaHidden);
-          delete child.dataset.prevAriaHidden;
-        }
-        delete child.dataset.modalInert;
-      }
-      return;
-    }
-
-    const isCurrentModal = child === activeBackdrop;
-    if (isCurrentModal) {
-      if ('inert' in child) child.inert = false;
-      if (child.dataset.modalInert === '1') {
-        if (child.dataset.prevAriaHidden !== undefined) {
-          if (child.dataset.prevAriaHidden === '') child.removeAttribute('aria-hidden');
-          else child.setAttribute('aria-hidden', child.dataset.prevAriaHidden);
-          delete child.dataset.prevAriaHidden;
-        }
-        delete child.dataset.modalInert;
-      }
-    } else if (child.dataset.modalInert !== '1') {
-      child.dataset.modalInert = '1';
-      if ('inert' in child) {
-        child.inert = true;
-      } else {
-        child.dataset.prevAriaHidden = child.getAttribute('aria-hidden') ?? '';
-        child.setAttribute('aria-hidden', 'true');
-      }
-    }
-  });
-}
-
-export function openModal(id) {
-  const backdrop = document.getElementById(id);
-  if (!backdrop) return;
-  const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  if (trigger && !backdrop.contains(trigger)) {
-    backdrop._lastTrigger = trigger;
-    lastModalTrigger = trigger;
-  }
-  backdrop.classList.add('open');
-  syncModalBackgroundState();
-  const focusables = getModalFocusables(backdrop);
-  const firstInput = backdrop.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
-  const firstFocus = (firstInput instanceof HTMLElement && focusables.includes(firstInput)) ? firstInput : focusables[0];
-  if (firstFocus instanceof HTMLElement) {
-    setTimeout(() => firstFocus.focus(), 40);
-  }
-}
-
-export function closeModal(id) {
-  const backdrop = document.getElementById(id);
-  if (!backdrop) return;
-  backdrop.classList.remove('open');
-  syncModalBackgroundState();
-  const trigger = backdrop._lastTrigger || lastModalTrigger;
-  delete backdrop._lastTrigger;
-  lastModalTrigger = null;
-  if (trigger && document.body.contains(trigger)) {
-    trigger.focus();
-  }
-}
-
-export function initModalCloseButtons() {
-  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
-  });
-  document.querySelectorAll('.modal-backdrop').forEach((bd) => {
-    bd.addEventListener('click', (e) => {
-      if (e.target === bd && bd.id) closeModal(bd.id);
-    });
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
-      const openBackdrop = Array.from(document.querySelectorAll('.modal-backdrop.open')).pop();
-      if (!openBackdrop) return;
-      const focusables = getModalFocusables(openBackdrop);
-      if (focusables.length === 0) {
-        e.preventDefault();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !(active instanceof HTMLElement) || !openBackdrop.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !(active instanceof HTMLElement) || !openBackdrop.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-      return;
-    }
-    if (e.key === 'Escape') {
-      const openBackdrop = Array.from(document.querySelectorAll('.modal-backdrop.open')).pop();
-      if (openBackdrop?.id) closeModal(openBackdrop.id);
-      return;
-    }
-    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && document.activeElement instanceof HTMLElement) {
-      const tablist = document.activeElement.closest('[role="tablist"]');
-      if (!tablist) return;
-      const tabs = Array.from(tablist.querySelectorAll('button:not([disabled])'));
-      const idx = tabs.indexOf(document.activeElement);
-      if (idx === -1 || tabs.length < 2) return;
-      e.preventDefault();
-      const next = e.key === 'ArrowRight'
-        ? tabs[(idx + 1) % tabs.length]
-        : tabs[(idx - 1 + tabs.length) % tabs.length];
-      next.focus();
-      next.click();
-    }
-  });
-}
-
-export function initPasswordToggles() {
-  document.querySelectorAll('.pass-wrap').forEach((wrap) => {
-    const input = wrap.querySelector('input');
-    const btn = wrap.querySelector('.pass-toggle');
-    if (!input || !btn || btn.dataset.bound === '1') return;
-    btn.dataset.bound = '1';
-    btn.addEventListener('click', () => {
-      const showing = input.type === 'text';
-      input.type = showing ? 'password' : 'text';
-      if (!btn.querySelector('svg')) {
-        btn.textContent = showing ? 'Hiện' : 'Ẩn';
-      }
-      btn.setAttribute('aria-pressed', showing ? 'false' : 'true');
-    });
-  });
 }
 
 export function formatDateTime(iso) {
@@ -294,8 +117,7 @@ export async function uploadImageFile(file) {
 let pdfjsPromise = null;
 async function getPdfJs() {
   if (!pdfjsPromise) {
-    pdfjsPromise = import('/vendor/pdf.min.mjs').then((lib) => {
-      lib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
+    pdfjsPromise = import('./pdf.js').then((lib) => {
       return lib;
     });
   }
@@ -405,7 +227,7 @@ export async function uploadDesignFiles(fileList, onProgress) {
 }
 
 export function showToast(message, type = 'default') {
-  return import('/dist/toasts.js').then(({ notify }) => notify(message, type));
+  return import('./toasts.jsx').then(({ notify }) => notify(message, type));
 }
 
 /* Lucian UX/UI Prompt #008 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#008 */

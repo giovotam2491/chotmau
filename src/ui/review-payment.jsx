@@ -1,3 +1,4 @@
+import {openModal} from '../studio/dialogs.jsx';
 import React, { useState } from 'react';
 import {
   bankNameByBin,
@@ -6,8 +7,7 @@ import {
   depositStatusMeta,
   formatDateTime,
   formatVnd,
-  openModal,
-} from '/js/common.js?v=15';
+} from './common.js';
 
 export function Certificate({ project }) {
   const approval = project.approval;
@@ -188,7 +188,6 @@ export function Deposit({ project }) {
                   id="btn-open-report-deposit"
                   style={{ marginTop: 6 }}
                   onClick={() => {
-                    document.getElementById('form-report-deposit').reset();
                     openModal('modal-report-deposit');
                   }}
                 >

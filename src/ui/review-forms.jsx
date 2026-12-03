@@ -1,5 +1,6 @@
-import { useRef } from 'react';
-import { apiFetch, closeModal, showToast } from '/js/common.js?v=15';
+import { useRef, useState } from 'react';
+import { apiFetch, showToast } from './common.js';
+import { closeModal } from '../studio/dialogs.jsx';
 
 export function useReviewForms({
   shareToken,
@@ -10,182 +11,153 @@ export function useReviewForms({
   loadProject,
   setProject,
 }) {
-  const signed = useRef(false);
-  function initSignaturePad() {
-    let drawing = false;
-    let lastSigPos = null;
-    let sigStrokeLen = 0;
-    const canvas = document.getElementById('sig-canvas');
-    if (!canvas) return;
-    const ratio = Math.max(window.devicePixelRatio || 1, 1);
-    const measuredWidth = canvas.clientWidth || Math.floor(canvas.getBoundingClientRect().width) || 320;
-    canvas.width = Math.max(measuredWidth, 240) * ratio;
-    canvas.height = 130 * ratio;
-    const sigCtx = canvas.getContext('2d');
-    sigCtx.scale(ratio, ratio);
-    sigCtx.lineWidth = 2.4;
-    sigCtx.lineCap = 'round';
-    sigCtx.lineJoin = 'round';
-    sigCtx.strokeStyle = '#0f172a';
-    signed.current = false;
-    sigStrokeLen = 0;
-    lastSigPos = null;
-    const sigErr = document.getElementById('sig-error');
-    if (sigErr) sigErr.style.display = 'none';
-
-    const getPos = (e) => {
-      const r = canvas.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
-    };
-
-    canvas.onpointerdown = (e) => {
-      drawing = true;
-      canvas.setPointerCapture(e.pointerId);
-      const p = getPos(e);
-      lastSigPos = p;
-      sigCtx.beginPath();
-      sigCtx.moveTo(p.x, p.y);
-    };
-
-    canvas.onpointermove = (e) => {
-      if (!drawing) return;
-      const p = getPos(e);
-      if (lastSigPos) {
-        sigStrokeLen += Math.hypot(p.x - lastSigPos.x, p.y - lastSigPos.y);
-      }
-      lastSigPos = p;
-      if (sigStrokeLen >= 8) {
-        signed.current = true;
-        const errEl = document.getElementById('sig-error');
-        if (errEl) errEl.style.display = 'none';
-      }
-      sigCtx.lineTo(p.x, p.y);
-      sigCtx.stroke();
-    };
-
-    canvas.onpointerup = () => {
-      drawing = false;
-      lastSigPos = null;
-    };
-    canvas.onpointercancel = () => {
-      drawing = false;
-      lastSigPos = null;
-    };
+  const canvas = useRef(null);
+  const stroke = useRef({ last: null, length: 0 });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const submitting = useRef(false);
+  function clearSignature() {
+    const el = canvas.current;
+    if (!el) return;
+    const ratio = Math.max(1, window.devicePixelRatio || 1);
+    el.width = Math.max(el.clientWidth || 320, 240) * ratio;
+    el.height = 130 * ratio;
+    const ctx = el.getContext('2d');
+    ctx.scale(ratio, ratio);
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0f172a';
+    stroke.current = { last: null, length: 0 };
+    setError((e) => (e === 'signature' ? '' : e));
   }
-
-  async function submitPin(e) {
-    e.preventDefault();
-    if (!draftPin || !versionId) return;
-    const btn = document.getElementById('btn-submit-pin');
-    btn.disabled = true;
-
+  function point(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return [event.clientX - rect.left, event.clientY - rect.top];
+  }
+  const signatureProps = {
+    ref: canvas,
+    onPointerDown(event) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      const p = point(event);
+      stroke.current.last = p;
+      const ctx = canvas.current.getContext('2d');
+      ctx.beginPath();
+      ctx.moveTo(...p);
+    },
+    onPointerMove(event) {
+      const pen = stroke.current;
+      if (!pen.last) return;
+      const p = point(event);
+      pen.length += Math.hypot(p[0] - pen.last[0], p[1] - pen.last[1]);
+      pen.last = p;
+      const ctx = canvas.current.getContext('2d');
+      ctx.lineTo(...p);
+      ctx.stroke();
+      if (pen.length >= 8 && error === 'signature') setError('');
+    },
+    onPointerUp() {
+      stroke.current.last = null;
+    },
+    onPointerCancel() {
+      stroke.current.last = null;
+    },
+  };
+  async function save(modal, path, payload, success) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(modal);
     try {
-      const authorName = document.getElementById('pin-author').value.trim();
-      const content = document.getElementById('pin-content').value.trim();
-      localStorage.setItem('chotmau_client_name', authorName);
-
-      await apiFetch(`/api/share/${encodeURIComponent(shareToken)}/annotations`, {
+      const result = await apiFetch('/api/share/' + encodeURIComponent(shareToken) + '/' + path, {
         method: 'POST',
-        body: JSON.stringify({
-          versionId: versionId,
-          pageId: draftPin.pageId || pageId,
-          xPercent: draftPin.xPercent,
-          yPercent: draftPin.yPercent,
-          authorName,
-          content,
-        }),
+        body: JSON.stringify(payload),
       });
-      clearDraft();
-      closeModal('modal-add-pin');
-      showToast('Đã gửi góp ý chỉnh sửa cho xưởng!', 'success');
-      await loadProject();
+      if (result.project) setProject(result.project);
+      closeModal(modal);
+      showToast(success, 'success');
+      if (path === 'annotations') {
+        clearDraft();
+        await loadProject();
+      }
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
-      btn.disabled = false;
+      submitting.current = false;
+      setBusy('');
     }
   }
-
-  async function submitApproval(e) {
-    e.preventDefault();
-    const chkErr = document.getElementById('checklist-error');
-    const allChecked = Array.from(document.querySelectorAll('.chk-prepress')).every((c) => c.checked);
-    if (!allChecked) {
-      if (chkErr) {
-        chkErr.textContent = 'Vui lòng đánh dấu xác nhận đủ 3 mục kiểm tra trước khi chốt mẫu.';
-        chkErr.style.display = 'block';
-      }
+  function submitPin(event) {
+    event.preventDefault();
+    if (!draftPin || !versionId) return;
+    const fields = new FormData(event.currentTarget);
+    const authorName = fields.get('authorName').trim();
+    localStorage.setItem('chotmau_client_name', authorName);
+    return save(
+      'modal-add-pin',
+      'annotations',
+      {
+        versionId,
+        pageId: draftPin.pageId || pageId,
+        xPercent: draftPin.xPercent,
+        yPercent: draftPin.yPercent,
+        authorName,
+        content: fields.get('content').trim(),
+      },
+      'Đã gửi góp ý chỉnh sửa cho xưởng!',
+    );
+  }
+  function submitApproval(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    if (fields.getAll('prepress').length !== 3) {
+      setError('checklist');
       showToast('Vui lòng đánh dấu đủ 3 mục kiểm tra', 'error');
       return;
     }
-    if (chkErr) chkErr.style.display = 'none';
-
-    const approverName = document.getElementById('apr-name').value.trim();
+    const approverName = fields.get('approverName').trim();
     if (!approverName) {
+      setError('');
+      form.elements.namedItem('approverName').focus();
       showToast('Vui lòng nhập họ tên người xác nhận chốt mẫu', 'error');
-      document.getElementById('apr-name').focus();
       return;
     }
-
-    const sigErr = document.getElementById('sig-error');
-    if (!signed.current) {
-      if (sigErr) {
-        sigErr.textContent = 'Vui lòng vẽ chữ ký tay rõ nét vào khung chữ ký trước khi chốt.';
-        sigErr.style.display = 'block';
-      }
+    if (stroke.current.length < 8) {
+      setError('signature');
       showToast('Vui lòng vẽ chữ ký tay xác nhận', 'error');
       return;
     }
-
-    const btn = document.getElementById('btn-submit-approve');
-    btn.disabled = true;
-
-    try {
-      const approverPhone = document.getElementById('apr-phone').value.trim();
-      const note = document.getElementById('apr-note').value.trim();
-      localStorage.setItem('chotmau_client_name', approverName);
-
-      const canvas = document.getElementById('sig-canvas');
-      const signatureData = canvas.toDataURL('image/png');
-
-      const { project } = await apiFetch(`/api/share/${encodeURIComponent(shareToken)}/approve`, {
-        method: 'POST',
-        body: JSON.stringify({
-          versionId: versionId,
-          approverName,
-          approverPhone,
-          note,
-          signatureData,
-        }),
-      });
-      setProject(project);
-      closeModal('modal-approve');
-      showToast('Đã chốt duyệt mẫu thành công!', 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      btn.disabled = false;
-    }
+    setError('');
+    localStorage.setItem('chotmau_client_name', approverName);
+    return save(
+      'modal-approve',
+      'approve',
+      {
+        versionId,
+        approverName,
+        approverPhone: fields.get('approverPhone').trim(),
+        note: fields.get('note').trim(),
+        signatureData: canvas.current.toDataURL('image/png'),
+      },
+      'Đã chốt duyệt mẫu thành công!',
+    );
   }
-
-  async function submitDeposit(e) {
-    e.preventDefault();
-    const btn = document.getElementById('btn-submit-report-dep');
-    btn.disabled = true;
-    try {
-      const { project } = await apiFetch(`/api/share/${encodeURIComponent(shareToken)}/report-deposit`, {
-        method: 'POST',
-        body: JSON.stringify({ note: document.getElementById('dep-note').value }),
-      });
-      setProject(project);
-      closeModal('modal-report-deposit');
-      showToast('Đã báo chuyển khoản cho xưởng!', 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      btn.disabled = false;
-    }
+  function submitDeposit(event) {
+    event.preventDefault();
+    return save(
+      'modal-report-deposit',
+      'report-deposit',
+      { note: new FormData(event.currentTarget).get('note') },
+      'Đã báo chuyển khoản cho xưởng!',
+    );
   }
-
-  return { submitPin, submitApproval, submitDeposit, clearSignature: initSignaturePad };
+  return {
+    submitPin,
+    submitApproval,
+    submitDeposit,
+    clearSignature,
+    signatureProps,
+    error,
+    busy,
+    resetErrors: () => setError(''),
+  };
 }

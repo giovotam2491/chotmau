@@ -1,5 +1,6 @@
+import { SegmentedTabs } from './interactions.jsx';
 import { useState } from 'react';
-import { formatDateTime, formatVnd, showToast } from '/js/common.js?v=15';
+import { formatDateTime, formatVnd, showToast } from './common.js';
 import {
   daysByTerm,
   formatBytes,
@@ -234,7 +235,7 @@ export function Workspaces(props: Props) {
       <div className="panel-header" style={{ flexWrap: 'wrap' }}>
         <span className="panel-title">Danh Sách Toàn Bộ Xưởng</span>
         <div className="actions-row">
-          <div className="tabs" id="adm-ws-filter-tabs" aria-label="Lọc trạng thái xưởng">
+          <SegmentedTabs id="adm-ws-filter-tabs" aria-label="Lọc trạng thái xưởng">
             {(Object.keys(filters) as Filter[]).map((key) => (
               <button
                 key={key}
@@ -246,7 +247,7 @@ export function Workspaces(props: Props) {
                 {filters[key]}
               </button>
             ))}
-          </div>
+          </SegmentedTabs>
           <input
             className="input"
             id="adm-ws-search"

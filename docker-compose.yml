@@ -3,9 +3,16 @@ services:
     build: .
     container_name: chotmau-app
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     env_file:
       - .env
     environment:
+      PGHOST: postgres
+      PGDATABASE: chotmau
+      PGUSER: chotmau
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the private .env file}
       NODE_ENV: production
       PORT: "3456"
       DATA_DIR: /data
@@ -14,6 +21,21 @@ services:
       - chotmau_data:/data
     expose:
       - "3456"
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: chotmau
+      POSTGRES_DB: chotmau
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the private .env file}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chotmau -d chotmau"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
   caddy:
     image: caddy:2-alpine
@@ -33,3 +55,4 @@ volumes:
   chotmau_data:
   caddy_data:
   caddy_config:
+  postgres_data:

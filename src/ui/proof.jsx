@@ -1,4 +1,4 @@
-import { formatVnd, formatDateTime } from '/js/common.js?v=15';
+import { formatVnd, formatDateTime } from './common.js';
 export function icon(name, extraClass = '') {
   const cls = `icon ${extraClass}`.trim();
   const paths = {

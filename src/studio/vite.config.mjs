@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  base: '/dist/',
   publicDir: false,
   define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   build: {
@@ -11,11 +12,11 @@ export default defineConfig({
       input: {
         index: 'src/ui/index.tsx',
         review: 'src/ui/review.tsx',
-        toasts: 'src/ui/toasts.jsx',
+        theme: 'src/ui/theme-init.ts',
         admin: 'src/ui/admin.tsx',
         'studio-orders': 'src/studio/orders.tsx',
       },
-      external: id => id.startsWith('/js/') || id.startsWith('/dist/'),
+      external: id => id.startsWith('/dist/'),
       output: { entryFileNames: '[name].js', chunkFileNames: 'shared-[hash].js' },
     },
   },

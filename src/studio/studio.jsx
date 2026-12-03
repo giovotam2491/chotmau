@@ -1,38 +1,33 @@
+import { lazy, Suspense, useSyncExternalStore, useRef, useEffect, useState } from 'react';
+import { openModal, closeModal } from './dialogs.jsx';
+import { SegmentedTabs } from '../ui/interactions.jsx';
 import { Artwork } from '../ui/review-artwork.jsx';
 import { renderEmpty, renderSpecTable, renderPrintNotes, icon } from '../ui/proof.jsx';
-import { paint } from './paint.jsx';
 import {
-  VIETQR_BANKS,
   apiFetch,
   bankNameByBin,
-  bindMoneyPreview,
   buildVietQrUrl,
-  closeModal,
   copyText,
   depositStatusMeta,
   formatDateTime,
   formatVnd,
-  initModalCloseButtons,
-  initPasswordToggles,
-  openModal,
   showToast,
   statusMeta,
   uploadDesignFiles,
-} from '/js/common.js?v=15';
+} from '../ui/common.js';
 import {
-  exit3DFor2DPins,
-  initHeroPrepressCanvas,
   initLandingStage,
-  notifyProofState,
   syncLandingStage,
-} from '/js/landing-stage.js?v=15';
+} from '../ui/landing-stage.js';
 
 const state = {
+  /** @type {import("./models").Workspace | null} */
   workspace: null,
   projects: [],
   filter: 'all',
   search: '',
   selectedProjectId: null,
+  /** @type {import("./models").ProjectDetail | null} */
   selectedDetail: null,
   activeVersionId: null,
   activePageId: null,
@@ -42,12 +37,13 @@ const state = {
   zoom: 1,
   showPins: true,
   editingProjectId: null,
+  /** @type {import("./models").ProjectDetail | null} */
   lastReadyProject: null,
   billing: null,
   upgradeTerm: '1m',
 };
 
-let els;
+
 
 function isOwner() {
   return state.workspace?.current_member?.role === 'owner';
@@ -89,438 +85,27 @@ export function setFilter(nextFilter) {
   renderProjectList();
 }
 
-const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-const finePointerQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
-
-let syncLandingVisuals = () => {};
-
-function isAuthViewVisible() {
-  return Boolean(els.authView && window.getComputedStyle(els.authView).display !== 'none');
+export function useWorkspaceVisible() {
+  return useSyncExternalStore(subscribeSummary, () => Boolean(state.workspace));
 }
 
-function initHeroProofBoard() {
-  const board = document.getElementById('hero-proof-board');
-  const popover = document.getElementById('hero-popover-text');
-  const popoverBadge = document.getElementById('hero-popover-badge');
-  const stampEl = document.getElementById('hero-ink-stamp');
-  const wmOverlay = document.getElementById('hero-wm-overlay');
-  const toggleWm = document.getElementById('hero-toggle-wm');
-  const simSignBtn = document.getElementById('hero-sign-qr-btn');
-
-  if (!board || !popover) return { syncState: () => {} };
-
-  const canvasCtrl = initHeroPrepressCanvas(board, isAuthViewVisible);
-
-  const resetTilt = () => {
-    board.style.setProperty('--rx', '0deg');
-    board.style.setProperty('--ry', '0deg');
-  };
-
-  const resetLight = () => {
-    resetTilt();
-    board.style.setProperty('--light-opacity', '0');
-  };
-
-  const bindPinSafety = (pinEl) => {
-    pinEl.addEventListener('pointermove', (e) => {
-      e.stopPropagation();
-      resetTilt();
-    });
-    pinEl.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      resetTilt();
-    });
-  };
-
-  board.addEventListener('pointermove', (e) => {
-    if (!finePointerQuery.matches || reducedMotionQuery.matches) {
-      resetLight();
-      return;
-    }
-    if (e.target instanceof Element && e.target.closest('.pin-marker')) {
-      resetTilt();
-      return;
-    }
-    const rect = board.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    const ry = Math.max(-2.5, Math.min(2.5, (nx - 0.5) * 5));
-    const rx = Math.max(-2.5, Math.min(2.5, (0.5 - ny) * 5));
-    board.style.setProperty('--rx', `${rx.toFixed(2)}deg`);
-    board.style.setProperty('--ry', `${ry.toFixed(2)}deg`);
-    board.style.setProperty('--mx', `${(nx * 100).toFixed(1)}%`);
-    board.style.setProperty('--my', `${(ny * 100).toFixed(1)}%`);
-    board.style.setProperty('--light-opacity', '1');
-  });
-
-  board.addEventListener('pointerdown', resetTilt);
-  board.addEventListener('pointerleave', resetLight);
-
-  const pinNotes = {
-    1: {
-      html: (
-        <>
-          <strong>#1 Chị Lan (Khách):</strong> Sửa số hotline thành 0988 999 888 và đẩy cỡ chữ lớn hơn giúp
-          chị.
-        </>
-      ),
-      badgeCls: 'badge badge-changes',
-      badgeText: 'Khách yêu cầu sửa',
-    },
-    2: {
-      html: (
-        <>
-          <strong>#2 Hùng (Thiết kế):</strong> Đã nâng chữ nổi Mica 3D chân fomex 5cm, sáng đèn hắt nền Alu
-          xanh đậm.
-        </>
-      ),
-      badgeCls: 'badge badge-approved',
-      badgeText: 'Đã phản hồi',
-    },
-  };
-
-  const updatePopover = (html, badgeCls, badgeText) => {
-    paint(popover, html);
-    if (popoverBadge) {
-      popoverBadge.className = badgeCls;
-      popoverBadge.textContent = badgeText;
-    }
-  };
-
-  let wmOn = true;
-  toggleWm?.addEventListener('click', () => {
-    wmOn = !wmOn;
-    if (wmOverlay) wmOverlay.style.display = wmOn ? 'grid' : 'none';
-    toggleWm.textContent = wmOn ? 'Watermark: Bật' : 'Watermark: Tắt';
-    notifyProofState({ wmOn, approved: simulatedApproved });
-  });
-
-  const toggleHeroPins = document.getElementById('hero-toggle-pins');
-  let heroPinsOn = true;
-  const setHeroPinsVisible = (visible) => {
-    heroPinsOn = Boolean(visible);
-    board.classList.toggle('pins-hidden', !heroPinsOn);
-    if (toggleHeroPins) {
-      toggleHeroPins.textContent = heroPinsOn ? 'Ẩn ghim' : 'Hiện ghim';
-      toggleHeroPins.setAttribute('aria-pressed', heroPinsOn ? 'false' : 'true');
-    }
-  };
-  toggleHeroPins?.addEventListener('click', () => {
-    const exited3D = exit3DFor2DPins();
-    if (exited3D) {
-      setHeroPinsVisible(true);
-      return;
-    }
-    setHeroPinsVisible(!heroPinsOn);
-  });
-
-  let simulatedApproved = false;
-  simSignBtn?.addEventListener('click', () => {
-    simulatedApproved = !simulatedApproved;
-    if (stampEl) {
-      stampEl.className = simulatedApproved ? 'ink-stamp' : 'ink-stamp pending';
-      stampEl.textContent = simulatedApproved ? 'ĐÃ DUYỆT' : 'CHỜ DUYỆT';
-      if (!reducedMotionQuery.matches) {
-        stampEl.classList.remove('is-stamping');
-        void stampEl.offsetWidth;
-        stampEl.classList.add('is-stamping');
-      }
-    }
-    simSignBtn.textContent = simulatedApproved ? 'Đưa chờ duyệt' : 'Ký chốt thử';
-    if (simulatedApproved) {
-      updatePopover(
-        <>
-          <strong>Đã ký chốt Bản 2:</strong> Khóa cứng bản vẽ trước khi cắt CNC — tự bật VietQR cọc 1.500.000đ
-          về thẳng STK xưởng.
-        </>,
-        'badge badge-approved',
-        'Đã khóa in + VietQR',
-      );
-    } else {
-      const def = pinNotes['1'];
-      updatePopover(def.html, def.badgeCls, def.badgeText);
-    }
-    notifyProofState({ wmOn, approved: simulatedApproved });
-  });
-
-  board.querySelectorAll('[data-hero-pin]').forEach((btn) => {
-    bindPinSafety(btn);
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      resetTilt();
-      board.querySelectorAll('.pin-marker').forEach((b) => b.classList.remove('highlighted'));
-      btn.classList.add('highlighted');
-      const note = pinNotes[btn.dataset.heroPin];
-      if (note) updatePopover(note.html, note.badgeCls, note.badgeText);
-    });
-  });
-
-  let customPin = null;
-  const triggerCustomPinDrop = (pinEl) => {
-    if (reducedMotionQuery.matches) return;
-    pinEl.style.animation = 'none';
-    void pinEl.offsetWidth;
-    pinEl.style.animation = '';
-  };
-
-  board.addEventListener('click', (e) => {
-    setHeroPinsVisible(true);
-    resetTilt();
-    let ratioX;
-    let ratioY;
-    if (
-      e.target === board &&
-      typeof e.offsetX === 'number' &&
-      typeof e.offsetY === 'number' &&
-      board.clientWidth > 0 &&
-      board.clientHeight > 0
-    ) {
-      ratioX = e.offsetX / board.clientWidth;
-      ratioY = e.offsetY / board.clientHeight;
-    } else {
-      const rect = board.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      ratioX = (e.clientX - rect.left) / rect.width;
-      ratioY = (e.clientY - rect.top) / rect.height;
-    }
-    const x = Math.min(94, Math.max(6, Math.round(ratioX * 100)));
-    const y = Math.min(86, Math.max(14, Math.round(ratioY * 100)));
-
-    board.querySelectorAll('.pin-marker').forEach((b) => b.classList.remove('highlighted'));
-    if (!customPin) {
-      customPin = document.createElement('button');
-      customPin.type = 'button';
-      customPin.className = 'pin-marker draft highlighted';
-      customPin.textContent = '3';
-      customPin.setAttribute('aria-label', 'Ghim thử #3 của bạn');
-      bindPinSafety(customPin);
-      customPin.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        resetTilt();
-        board.querySelectorAll('.pin-marker').forEach((b) => b.classList.remove('highlighted'));
-        customPin.classList.add('highlighted');
-        updatePopover(
-          <>
-            <strong>#3 Ghim thử của bạn:</strong> Khách ngoài mở link Zalo cũng chạm trực tiếp lên ảnh như vậy
-            để chỉ đúng chỗ cần sửa.
-          </>,
-          'badge badge-pending',
-          'Đã đặt ghim thử',
-        );
-      });
-      board.appendChild(customPin);
-    } else {
-      customPin.classList.add('highlighted');
-    }
-    customPin.style.left = `${x}%`;
-    customPin.style.top = `${y}%`;
-    triggerCustomPinDrop(customPin);
-    updatePopover(
-      <>
-        <strong>#3 Ghim thử của bạn:</strong> Khách ngoài mở link Zalo cũng chạm trực tiếp lên ảnh như vậy để
-        chỉ đúng chỗ cần sửa.
-      </>,
-      'badge badge-pending',
-      'Đã đặt ghim thử',
-    );
-  });
-
-  return canvasCtrl;
-}
-
-function initScrollCmykProgress() {
-  const bar = document.getElementById('scroll-cmyk-progress');
-  if (!bar) return;
-
-  let rafPending = false;
-  const update = () => {
-    rafPending = false;
-    if (!isAuthViewVisible()) {
-      bar.style.setProperty('--scroll-progress', '0');
-      return;
-    }
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const ratio = Math.max(0, Math.min(1, window.scrollY / maxScroll));
-    bar.style.setProperty('--scroll-progress', ratio.toFixed(4));
-  };
-
-  const scheduleUpdate = () => {
-    if (rafPending) return;
-    rafPending = true;
-    requestAnimationFrame(update);
-  };
-
-  window.addEventListener('scroll', scheduleUpdate, { passive: true });
-  window.addEventListener('resize', scheduleUpdate, { passive: true });
-  update();
-}
-
-function initLandingRevealAndWorkflow() {
-  const nodes = Array.from(document.querySelectorAll('#auth-view [data-enter]'));
-  const diagram = document.getElementById('workflow-diagram');
-  let io = null;
-
-  const revealNode = (el) => {
-    if (!el || el.classList.contains('is-in')) return;
-    const delay = Math.max(0, Math.min(135, Number(el.dataset.delay || 0)));
-    el.style.setProperty('--enter-delay', `${delay}ms`);
-    el.classList.add('is-in');
-    io?.unobserve(el);
-  };
-
-  const revealAll = () => {
-    nodes.forEach(revealNode);
-    diagram?.classList.add('is-drawn');
-  };
-
-  const revealVisibleAndAbove = () => {
-    if (!isAuthViewVisible()) return;
-    const thresholdY = (window.innerHeight || document.documentElement.clientHeight || 800) + 48;
-    nodes.forEach((el) => {
-      if (el.classList.contains('is-in')) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.top <= thresholdY) {
-        revealNode(el);
-      }
-    });
-    if (diagram && !diagram.classList.contains('is-drawn')) {
-      const dRect = diagram.getBoundingClientRect();
-      if (dRect.top <= thresholdY) {
-        diagram.classList.add('is-drawn');
-      }
-    }
-  };
-
-  if (nodes.length) {
-    document.documentElement.classList.add('js-ready');
-    if (reducedMotionQuery.matches || !('IntersectionObserver' in window)) {
-      revealAll();
-    } else {
-      io = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (!entry.isIntersecting) return;
-            revealNode(entry.target);
-          });
-        },
-        { threshold: 0.01, rootMargin: '0px 0px 48px 0px' },
-      );
-      nodes.forEach((el) => io.observe(el));
-
-      revealVisibleAndAbove();
-      window.addEventListener('scroll', revealVisibleAndAbove, { passive: true });
-      window.addEventListener('resize', revealVisibleAndAbove, { passive: true });
-      window.addEventListener('hashchange', () => {
-        revealVisibleAndAbove();
-        setTimeout(revealVisibleAndAbove, 160);
-      });
-      document.querySelectorAll('#auth-view a[href^="#"]').forEach((link) => {
-        link.addEventListener('click', () => {
-          setTimeout(revealVisibleAndAbove, 120);
-          setTimeout(revealVisibleAndAbove, 460);
-        });
-      });
-      if (window.location.hash) {
-        setTimeout(revealVisibleAndAbove, 80);
-      }
-      setTimeout(revealVisibleAndAbove, 600);
-      setTimeout(revealAll, 2400);
-    }
-  }
-
-  if (diagram) {
-    if (reducedMotionQuery.matches || !('IntersectionObserver' in window)) {
-      diagram.classList.add('is-drawn');
-    } else {
-      const diagramIo = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) {
-            diagram.classList.add('is-drawn');
-            diagramIo.disconnect();
-          }
-        },
-        { threshold: 0.05, rootMargin: '0px 0px 48px 0px' },
-      );
-      diagramIo.observe(diagram);
-    }
-
-    const stepCards = document.querySelectorAll('.step-card[data-step-index]');
-    const setActiveStep = (idx, active) => {
-      const node = diagram.querySelector(`.workflow-node[data-step-index="${idx}"]`);
-      if (node) node.classList.toggle('is-active', active);
-    };
-    stepCards.forEach((card) => {
-      const idx = card.dataset.stepIndex;
-      card.addEventListener('mouseenter', () => setActiveStep(idx, true));
-      card.addEventListener('mouseleave', () => setActiveStep(idx, false));
-      card.addEventListener('focusin', () => setActiveStep(idx, true));
-      card.addEventListener('focusout', () => setActiveStep(idx, false));
-    });
-  }
-
-  reducedMotionQuery.addEventListener?.('change', () => {
-    if (reducedMotionQuery.matches) revealAll();
-  });
-
-  return revealVisibleAndAbove;
-}
-
-function initLandingInteractions() {
-  const heroCtrl = initHeroProofBoard();
-  const stageCtrl = initLandingStage({ isAuthViewVisible, showToast });
-  let revealVisibleAndAbove = null;
-
-  if (!stageCtrl.hasGsap) {
-    initScrollCmykProgress();
-    revealVisibleAndAbove = initLandingRevealAndWorkflow();
-  }
-
-  syncLandingVisuals = () => {
-    heroCtrl?.syncState?.();
-    syncLandingStage(isAuthViewVisible());
-    revealVisibleAndAbove?.();
-  };
-
-  apiFetch('/api/billing/info')
-    .then((info) => {
-      const rawPhone = info?.billing?.support_phone || info?.support_phone || '';
-      const digits = String(rawPhone).replace(/\D+/g, '');
-      if (!digits) return;
-      const zaloUrl = `https://zalo.me/${digits}`;
-      ['btn-zalo-support-hero', 'btn-zalo-support-footer'].forEach((id) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.href = zaloUrl;
-        el.target = '_blank';
-        el.rel = 'noopener noreferrer';
-      });
-    })
-    .catch(() => {});
+export function useLandingStage() {
+  const studioVisible = useWorkspaceVisible();
+  useEffect(() => {
+    const stage = initLandingStage({isAuthViewVisible: () => !state.workspace, showToast});
+    return () => stage.dispose?.();
+  }, []);
+  useEffect(() => { syncLandingStage(!studioVisible); }, [studioVisible]);
 }
 
 async function bootstrap() {
   const { workspace } = await apiFetch('/api/auth/me');
   state.workspace = workspace;
-  if (!workspace) {
-    els.authView.style.display = 'block';
-    els.studioView.style.display = 'none';
-    syncLandingVisuals();
-    return;
-  }
-
-  els.authView.style.display = 'none';
-  els.studioView.style.display = 'block';
-  syncLandingVisuals();
-  await enterStudio();
+  listeners.forEach(listener => listener());
+  if (workspace) await enterStudio();
 }
 
-let renderOrders;
 async function enterStudio() {
-  if (!renderOrders) {
-    const { mountOrders } = await import('/dist/studio-orders.js');
-    renderOrders ??= mountOrders(document.getElementById('studio-orders-root'));
-  }
   const prjRes = await apiFetch('/api/projects');
   state.projects = prjRes.projects;
   publishSummary();
@@ -595,8 +180,15 @@ function publishSummary() {
   listeners.forEach((listener) => listener());
 }
 
+let orderSnapshot = null;
+const Orders = lazy(() => import('./orders.tsx'));
+export function StudioOrders() {
+  const props = useSyncExternalStore(subscribeSummary, () => orderSnapshot);
+  const fallback = <div className="empty-state">Đang tải danh sách đơn...</div>;
+  return props ? <Suspense fallback={fallback}><Orders {...props} /></Suspense> : fallback;
+}
 function renderProjectList() {
-  renderOrders?.({
+  orderSnapshot = {
     projects: state.projects,
     selected: state.selectedProjectId,
     filter: state.filter,
@@ -614,13 +206,14 @@ function renderProjectList() {
       try {
         await selectProject(id);
         if (window.innerWidth <= 960 && state.selectedProjectId === id) {
-          els.projectDetail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          document.getElementById("project-detail")?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
       } catch (error) {
         showToast(error.message, 'error');
       }
     },
-  });
+  };
+  listeners.forEach(listener => listener());
 }
 
 async function selectProject(projectId, keepVersion = false) {
@@ -686,19 +279,26 @@ function renderSummaryStrip(project) {
   );
 }
 
+let detailRevision = 0;
 function renderDetail() {
+  detailRevision++;
+  listeners.forEach(listener => listener());
+}
+export function StudioDetail() {
+  useSyncExternalStore(subscribeSummary, () => detailRevision);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const pinInput = useRef(null);
+  useEffect(() => {
+    if (state.draftPin) pinInput.current?.focus();
+  }, [state.draftPin]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = () => setMenuOpen(false);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [menuOpen]);
   const project = state.selectedDetail;
-  if (!project) {
-    paint(
-      els.projectDetail,
-      renderEmpty(
-        'Chọn một đơn duyệt mẫu',
-        'Chọn đơn ở danh sách bên trái hoặc bấm "+ Tạo phiếu duyệt mới" ở góc trên để gửi link cho khách.',
-      ),
-    );
-    return;
-  }
-
+  if (!project) return renderEmpty('Chọn một đơn duyệt mẫu', 'Chọn đơn ở danh sách bên trái hoặc bấm "+ Tạo phiếu duyệt mới" ở góc trên để gửi link cho khách.');
   const meta = statusMeta(project.status);
   const financeVisible = canViewFinance();
   const depMeta = financeVisible ? depositStatusMeta(project.deposit_amount, project.deposit_status) : null;
@@ -732,7 +332,7 @@ function renderDetail() {
 
   async function handleStudioPinForm(e) {
     e.preventDefault();
-    const content = document.getElementById('studio-pin-text').value;
+    const content = pinInput.current.value;
     try {
       await apiFetch(`/api/versions/${encodeURIComponent(activeVersion.id)}/annotations`, {
         method: 'POST',
@@ -753,23 +353,23 @@ function renderDetail() {
   }
 
   function handleCopyZalo() {
-    document.getElementById('detail-more-menu')?.classList.remove('open');
+    setMenuOpen(false);
     const verNum = activeVersion?.version_number || 1;
     copyText(buildZaloShareText(project, verNum), 'Đã copy tin nhắn + link gửi Zalo!');
   }
 
   function handlePrintOrder() {
-    document.getElementById('detail-more-menu')?.classList.remove('open');
+    setMenuOpen(false);
     window.print();
   }
 
   function handleEditProject() {
-    document.getElementById('detail-more-menu')?.classList.remove('open');
+    setMenuOpen(false);
     openProjectFormModal(project);
   }
 
   async function handleDuplicateProject() {
-    document.getElementById('detail-more-menu')?.classList.remove('open');
+    setMenuOpen(false);
     try {
       const { project: cloned } = await apiFetch(
         `/api/projects/${encodeURIComponent(project.id)}/duplicate`,
@@ -787,7 +387,7 @@ function renderDetail() {
   }
 
   async function handleRotateLink() {
-    document.getElementById('detail-more-menu')?.classList.remove('open');
+    setMenuOpen(false);
     try {
       await apiFetch(`/api/projects/${encodeURIComponent(project.id)}/rotate-token`, { method: 'POST' });
       showToast('Đã thu hồi link cũ và tạo link mới!', 'success');
@@ -799,15 +399,11 @@ function renderDetail() {
   }
 
   function handleOpenCancel() {
-    document.getElementById('detail-more-menu')?.classList.remove('open');
-    document.getElementById('cancel-project-name').textContent = project.title;
-    document.getElementById('form-cancel-project').reset();
+    setMenuOpen(false);
     openModal('modal-cancel-project');
   }
 
   function handleOpenNewVersion() {
-    document.getElementById('form-new-version').reset();
-    paint(document.getElementById('nv-pages-preview'), '');
     openModal('modal-new-version');
   }
 
@@ -823,7 +419,7 @@ function renderDetail() {
   }
 
   async function handleUnconfirmDeposit() {
-    document.getElementById('detail-more-menu')?.classList.remove('open');
+    setMenuOpen(false);
     try {
       await apiFetch(`/api/projects/${encodeURIComponent(project.id)}/unconfirm-deposit`, { method: 'POST' });
       showToast('Đã hoàn tác trạng thái nhận cọc', 'default');
@@ -849,8 +445,7 @@ function renderDetail() {
   }
 
   function handleDeleteProject() {
-    document.getElementById('detail-more-menu')?.classList.remove('open');
-    document.getElementById('del-project-name').textContent = project.title;
+    setMenuOpen(false);
     openModal('modal-confirm-delete');
   }
 
@@ -925,8 +520,7 @@ function renderDetail() {
 
   function toggleMenu(e) {
     e.stopPropagation();
-    const menu = document.getElementById('detail-more-menu');
-    e.currentTarget.setAttribute('aria-expanded', String(menu.classList.toggle('open')));
+    setMenuOpen(value => !value);
   }
 
   const versionPillsHtml = project.versions.map((v) => {
@@ -1147,7 +741,7 @@ function renderDetail() {
         </label>
         <textarea
           className="textarea"
-          id="studio-pin-text"
+          id="studio-pin-text" ref={pinInput}
           required
           placeholder="Nhập lưu ý gửi khách..."
           style={{ minHeight: '60px', marginBottom: '8px' }}
@@ -1226,13 +820,11 @@ function renderDetail() {
             state.draftPin = coords;
             state.detailTab = 'notes';
             renderDetail();
-            document.getElementById('studio-pin-text')?.focus();
           }
         : null,
   };
 
-  paint(
-    els.projectDetail,
+  return (
     <>
       <div className="panel-header" style={{ flexWrap: 'wrap' }}>
         <div>
@@ -1319,12 +911,12 @@ function renderDetail() {
               className="btn btn-sm"
               onClick={toggleMenu}
               id="btn-detail-more"
-              aria-expanded="false"
+              aria-expanded={menuOpen}
               aria-haspopup="menu"
             >
               Thao tác {icon('chevronDown')}
             </button>
-            <div className="dropdown-menu" id="detail-more-menu" role="menu">
+            <div className={menuOpen ? "dropdown-menu open" : "dropdown-menu"} id="detail-more-menu" role="menu">
               {approvedDone ? (
                 <button type="button" className="dropdown-item" onClick={handleCopyZalo} id="btn-copy-zalo">
                   {icon('copy')} Copy link Zalo
@@ -1436,8 +1028,7 @@ function renderDetail() {
             {approvalBanner}
           </div>
           <div className="no-print">
-            <div
-              className="tabs"
+            <SegmentedTabs
               role="tablist"
               aria-label="Thông tin chi tiết đơn"
               style={{ marginBottom: '12px' }}
@@ -1466,7 +1057,7 @@ function renderDetail() {
               >
                 Nhật ký
               </button>
-            </div>
+            </SegmentedTabs>
             {rightPanelContent}
           </div>
         </div>
@@ -1477,121 +1068,34 @@ function renderDetail() {
           workspacePhone: project.workspace?.phone || state.workspace?.phone || '',
         })}
       </div>
-    </>,
+    </>
   );
 }
 
-function closeDetailMenu() {
-  const menu = document.getElementById('detail-more-menu');
-  const btn = document.getElementById('btn-detail-more');
-  if (menu?.classList.contains('open')) {
-    menu.classList.remove('open');
-    btn?.setAttribute('aria-expanded', 'false');
-  }
+export function PageLabels({ files }) {
+  if (files.length < 2) return null;
+  return files.map((file, index) => (
+    <div key={index + file.name} className="page-label-row">
+      <span className="text-xs text-muted" style={{fontWeight: 700}}>#{index + 1}</span>
+      <input className="input" data-custom-page-label={index} name="pageLabel"
+        defaultValue={file.name.replace(/\.[^.]+$/, '').slice(0, 40) || `Mặt ${index + 1}`}
+        aria-label={`Tên mặt hoặc trang ${index + 1}`} placeholder={`Tên mặt / trang ${index + 1}`} />
+    </div>
+  ));
 }
 
-function renderFileSelectionLabels(inputEl, containerEl) {
-  if (!inputEl || !containerEl) return;
-  const files = Array.from(inputEl.files || []);
-  if (files.length <= 1) {
-    paint(containerEl, '');
-    return;
-  }
-  paint(
-    containerEl,
-    files.map((f, idx) => {
-      const def = f.name.replace(/\.[^.]+$/, '').slice(0, 40) || `Mặt ${idx + 1}`;
-      return (
-        <div key={idx + f.name} className="page-label-row">
-          <span className="text-xs text-muted" style={{ fontWeight: '700' }}>
-            #{idx + 1}
-          </span>
-          <input
-            className="input"
-            data-custom-page-label={idx}
-            defaultValue={def}
-            aria-label={`Tên mặt hoặc trang ${idx + 1}`}
-            placeholder={`Tên mặt / trang ${idx + 1}`}
-          />
-        </div>
-      );
-    }),
-  );
-}
-
-function getCustomPageLabels(containerEl) {
-  return Array.from(containerEl?.querySelectorAll('[data-custom-page-label]') || []).map((el) =>
-    el.value.trim(),
-  );
-}
-
-export function syncBankDepositWarning() {
-  const warn = document.getElementById('pf-bank-warn');
-  const dep = Number(document.getElementById('pf-deposit')?.value || 0);
-  const ws = state.workspace;
-  const hasBank = Boolean(ws?.bank_bin && ws?.bank_account);
-  if (warn) {
-    warn.style.display = dep > 0 && !hasBank ? 'block' : 'none';
-  }
+export function getDialogData() {
+  return {
+    project: state.selectedDetail, existing: state.editingProjectId ? state.selectedDetail : null,
+    workspace: state.workspace, owner: isOwner(), finance: canViewFinance(),
+    role: getMemberRoleLabel(state.workspace?.current_member?.role),
+    ready: state.lastReadyProject, url: state.lastReadyProject ? getShareUrl(state.lastReadyProject) : '',
+    billing: state.billing || {}, term: state.upgradeTerm,
+  };
 }
 
 function openProjectFormModal(existing = null) {
-  const form = document.getElementById('form-project');
-  form.reset();
   state.editingProjectId = existing?.id || null;
-  paint(document.getElementById('pf-pages-preview'), '');
-
-  document.getElementById('pf-modal-title').textContent = existing
-    ? 'Sửa Thông Tin & Quy Cách Đơn'
-    : 'Tạo Phiếu Duyệt Mẫu Mới';
-  document.getElementById('btn-submit-pf').textContent = existing
-    ? 'Lưu thay đổi'
-    : 'Tạo & Lấy Link Gửi Khách';
-
-  document.getElementById('pf-v1-wrap').style.display = existing ? 'none' : 'block';
-  document.getElementById('pf-file').required = !existing;
-  document.getElementById('pf-clear-pin-wrap').style.display =
-    existing?.has_pin && isOwner() ? 'block' : 'none';
-  document.getElementById('pf-clear-pin').checked = false;
-
-  const financeWrap = document.getElementById('pf-finance-wrap');
-  if (financeWrap) {
-    financeWrap.style.display = canViewFinance() ? 'block' : 'none';
-  }
-  const ownerEditLock = Boolean(existing && !isOwner());
-  document.getElementById('pf-total').disabled = !canViewFinance() || ownerEditLock;
-  document.getElementById('pf-deposit').disabled = !canViewFinance() || ownerEditLock;
-  document.getElementById('pf-pin').disabled = ownerEditLock;
-
-  const moreSpecs = document.getElementById('pf-more-specs');
-  if (moreSpecs) {
-    moreSpecs.open = Boolean(existing);
-  }
-
-  if (existing) {
-    document.getElementById('pf-title').value = existing.title || '';
-    document.getElementById('pf-client').value = existing.client_name || '';
-    document.getElementById('pf-phone').value = existing.client_phone || '';
-    document.getElementById('pf-category').value = existing.category || 'In ấn';
-    document.getElementById('pf-due').value = existing.due_date || '';
-    document.getElementById('pf-size').value = existing.spec_size || '';
-    document.getElementById('pf-qty').value = existing.spec_quantity || '';
-    document.getElementById('pf-material').value = existing.spec_material || '';
-    document.getElementById('pf-finishing').value = existing.spec_finishing || '';
-    document.getElementById('pf-install-addr').value = existing.install_address || '';
-    document.getElementById('pf-internal-note').value = existing.internal_note || '';
-    document.getElementById('pf-total').value = existing.total_amount || 0;
-    document.getElementById('pf-deposit').value = existing.deposit_amount || 0;
-    document.getElementById('pf-hide-price').checked = Boolean(existing.hide_price);
-    document.getElementById('pf-watermark').checked = Boolean(existing.watermark_enabled);
-  } else {
-    document.getElementById('pf-hide-price').checked = false;
-    document.getElementById('pf-watermark').checked = true;
-  }
-
-  document.getElementById('pf-total').dispatchEvent(new Event('input'));
-  document.getElementById('pf-deposit').dispatchEvent(new Event('input'));
-  syncBankDepositWarning();
   openModal('modal-project-form');
 }
 
@@ -1605,7 +1109,7 @@ async function refreshWorkspaceAndList() {
 
 async function loadMembersList() {
   if (!isOwner()) return;
-  const listEl = document.getElementById('members-list');
+
   try {
     async function toggleMember(event) {
       const btn = event.currentTarget;
@@ -1633,9 +1137,7 @@ async function loadMembersList() {
       }
     }
     const { members } = await apiFetch('/api/members');
-    paint(
-      listEl,
-      members.map((m) => {
+    memberRows = members.map((m) => {
         const isSelf = m.id === state.workspace?.current_member?.id;
         const roleTag = getMemberRoleLabel(m.role);
         const displayName = stripMemberRoleSuffix(m.name, m.role);
@@ -1678,50 +1180,40 @@ async function loadMembersList() {
             {statusBtn}
           </div>
         );
-      }),
-    );
+      });
   } catch (err) {
-    paint(listEl, <div className="text-xs text-danger">{err.message}</div>);
+    memberRows = <div className="text-xs text-danger">{err.message}</div>;
   }
+  listeners.forEach(listener => listener());
 }
 
-function renderUpgradePaymentBox() {
-  const ws = state.workspace;
-  const cfg = state.billing || {};
-  if (!ws) return;
+let memberRows = null;
+export function MemberRows() {
+  return useSyncExternalStore(subscribeSummary, () => memberRows);
+}
+
+export function UpgradePayment({ ws, cfg, term, setTerm }) {
+  const [failedUrl, setFailedUrl] = useState('');
   const termMap = {
     '1m': { label: '1 tháng', amount: cfg.price_1m || 99000 },
     '6m': { label: '6 tháng', amount: cfg.price_6m || 499000 },
     '1y': { label: '1 năm', amount: cfg.price_1y || 890000 },
   };
-  const chosen = termMap[state.upgradeTerm] || termMap['1m'];
-  const transferCode = `CHOTMAU ${(ws.slug || ws.id).toUpperCase()} ${state.upgradeTerm.toUpperCase()}`;
+  const chosen = termMap[term] || termMap['1m'];
+  const transferCode = `CHOTMAU ${(ws.slug || ws.id).toUpperCase()} ${term.toUpperCase()}`;
 
-  document.querySelectorAll('[data-upg-term]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.upgTerm === state.upgradeTerm);
-    const t = termMap[b.dataset.upgTerm];
-    if (t) b.textContent = `${t.label} (${Math.round(t.amount / 1000)}k)`;
-  });
-
-  const upgQr = document.getElementById('upg-qr-img');
-  const bankText = document.getElementById('upg-bank-text');
-  const hasBillingBank = Boolean(cfg.billing_bank_bin && cfg.billing_bank_account);
-
-  if (upgQr && bankText) {
-    if (hasBillingBank) {
-      upgQr.src = buildVietQrUrl({
-        bankBin: cfg.billing_bank_bin,
-        accountNo: cfg.billing_bank_account,
-        accountName: cfg.billing_bank_owner || 'CHOTMAU',
-        amount: chosen.amount,
-        info: transferCode,
-      });
-      upgQr.style.display = 'block';
-      upgQr.onerror = () => {
-        upgQr.style.display = 'none';
-      };
-      paint(
-        bankText,
+  const hasBank = Boolean(cfg.billing_bank_bin && cfg.billing_bank_account);
+  const hotline = cfg.support_phone || '0909 123 456';
+  const qr = hasBank ? buildVietQrUrl({bankBin: cfg.billing_bank_bin, accountNo: cfg.billing_bank_account, accountName: cfg.billing_bank_owner || 'CHOTMAU', amount: chosen.amount, info: transferCode}) : '';
+  return <>
+    <div className="field"><label>Chọn thời hạn gói muốn gia hạn</label>
+      <SegmentedTabs id="upg-plan-tabs">{Object.entries(termMap).map(([id, item]) =>
+        <button type="button" key={id} className={'tab-btn' + (id === term ? ' active' : '')} data-upg-term={id} onClick={() => { state.upgradeTerm = id; setTerm(id); }}>{item.label} ({Math.round(item.amount / 1000)}k)</button>
+      )}</SegmentedTabs>
+    </div>
+    <div id="upg-bank-box" className="callout" style={{ background: 'var(--cm-surface-2)', border: '1px solid var(--cm-line)', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+      <img id="upg-qr-img" src={qr || undefined} alt="QR ChốtMẫu Pro" className="qr-frame" style={{width:110,height:110,padding:4, display:qr && failedUrl !== qr ? 'block' : 'none'}} onError={() => setFailedUrl(qr)} />
+      <div id="upg-bank-text" className="text-sm" style={{flex:1,minWidth:200}}>{hasBank ? (
         <>
           <div>
             <strong>
@@ -1741,14 +1233,7 @@ function renderUpgradePaymentBox() {
               {transferCode}
             </code>
           </div>
-        </>,
-      );
-    } else {
-      upgQr.style.display = 'none';
-      const hotline = cfg.support_phone || '0909 123 456';
-      paint(
-        bankText,
-        <>
+        </>) : (        <>
           <div>
             <strong>
               Gói {chosen.label} — {formatVnd(chosen.amount)}
@@ -1771,10 +1256,9 @@ function renderUpgradePaymentBox() {
               {transferCode}
             </code>
           </div>
-        </>,
-      );
-    }
-  }
+        </>)}</div>
+    </div>
+  </>;
 }
 
 async function openUpgradeModal() {
@@ -1792,22 +1276,10 @@ async function openUpgradeModal() {
       // fallback defaults
     }
   }
-  renderUpgradePaymentBox();
-  document.getElementById('upg-phone').value = ws.phone || '';
-  const pendingEl = document.getElementById('upg-pending-msg');
-  if (ws.pending_upgrade) {
-    pendingEl.style.display = 'block';
-    pendingEl.textContent = `Đã ghi nhận yêu cầu nâng cấp (${formatDateTime(ws.pending_upgrade.created_at)}). Bộ phận hỗ trợ sẽ kích hoạt qua Zalo sớm nhất.`;
-  } else {
-    pendingEl.style.display = 'none';
-  }
+  publishSummary();
   openModal('modal-upgrade');
 }
 
-export function selectUpgradeTerm(term) {
-  state.upgradeTerm = term;
-  renderUpgradePaymentBox();
-}
 
 export async function enterDemo() {
   try {
@@ -1880,59 +1352,26 @@ export function newProject() {
 }
 
 export async function showSettings() {
-  const bankSelect = document.getElementById('ws-input-bank-bin');
-  paint(
-    bankSelect,
-    <>
-      <option value="">-- Chưa thiết lập ngân hàng --</option>
-      {VIETQR_BANKS.map((b) => (
-        <option key={b.bin} value={b.bin}>
-          {b.name}
-        </option>
-      ))}
-    </>,
-  );
-
-  const ownerAccess = isOwner();
-  document.getElementById('owner-settings-wrap').style.display = ownerAccess ? 'block' : 'none';
-  document.getElementById('staff-notice-box').style.display = ownerAccess ? 'none' : 'block';
-  if (!ownerAccess) {
-    document.getElementById('staff-notice-role').textContent = getMemberRoleLabel(
-      state.workspace?.current_member?.role,
-    );
-  }
-
-  if (state.workspace) {
-    document.getElementById('ws-input-name').value = state.workspace.name;
-    document.getElementById('ws-input-phone').value = state.workspace.phone || '';
-    document.getElementById('ws-input-tagline').value = state.workspace.tagline || '';
-    bankSelect.value = state.workspace.bank_bin || '';
-    document.getElementById('ws-input-bank-account').value = state.workspace.bank_account || '';
-    document.getElementById('ws-input-bank-owner').value = state.workspace.bank_owner || '';
-    const tgChatInput = document.getElementById('ws-input-tg-chat');
-    if (tgChatInput) tgChatInput.value = state.workspace.telegram_chat_id || '';
-    document.getElementById('account-security-box').style.display = state.workspace.is_demo
-      ? 'none'
-      : 'block';
-    document.getElementById('form-delete-account').style.display = ownerAccess ? 'block' : 'none';
-  }
+  memberRows = null;
   openModal('modal-settings');
-  if (ownerAccess) await loadMembersList();
+  if (isOwner()) await loadMembersList();
 }
 
 export async function addMember(e) {
   e.preventDefault();
+  const form = e.currentTarget;
+  const fields = new FormData(form);
   try {
     await apiFetch('/api/members', {
       method: 'POST',
       body: JSON.stringify({
-        name: document.getElementById('mem-name').value,
-        email: document.getElementById('mem-email').value,
-        password: document.getElementById('mem-pass').value,
-        role: document.getElementById('mem-role')?.value || 'staff',
+        name: fields.get('mem-name'),
+        email: fields.get('mem-email'),
+        password: fields.get('mem-pass'),
+        role: fields.get('mem-role') || 'staff',
       }),
     });
-    document.getElementById('form-add-member').reset();
+    form.reset();
     showToast('Đã tạo tài khoản nhân viên!', 'success');
     await loadMembersList();
   } catch (err) {
@@ -1945,56 +1384,40 @@ export function hideDemoGuide() {
   publishSummary();
 }
 
-export function chooseProjectFiles(e) {
-  const input = e.currentTarget;
-  renderFileSelectionLabels(input, document.getElementById('pf-pages-preview'));
-  const titleEl = document.getElementById('pf-title');
-  if (!state.editingProjectId && titleEl && !titleEl.value.trim() && input.files?.length) {
-    const guessed = input.files[0].name
-      .replace(/\.[^.]+$/, '')
-      .replace(/[_-]+/g, ' ')
-      .trim();
-    if (guessed) titleEl.value = guessed.slice(0, 80);
-  }
-}
-export function chooseVersionFiles() {
-  renderFileSelectionLabels(document.getElementById('nv-file'), document.getElementById('nv-pages-preview'));
-}
-
 export function copyReadyLink() {
   if (!state.lastReadyProject) return;
   copyText(buildZaloShareText(state.lastReadyProject, 1), 'Đã copy tin nhắn + link gửi Zalo cho khách!');
 }
 
-export async function saveProject(e) {
+export async function saveProject(e, setProgress) {
   e.preventDefault();
-  const btn = document.getElementById('btn-submit-pf');
-  btn.disabled = true;
+  const form = e.currentTarget;
+  const fields = new FormData(form);
   const editing = Boolean(state.editingProjectId);
-  btn.textContent = editing ? 'Đang lưu...' : 'Đang xử lý file...';
+  setProgress(editing ? 'Đang lưu...' : 'Đang xử lý file...');
 
   try {
     const payload = {
-      title: document.getElementById('pf-title').value,
-      clientName: document.getElementById('pf-client').value,
-      clientPhone: document.getElementById('pf-phone').value,
-      category: document.getElementById('pf-category').value,
-      dueDate: document.getElementById('pf-due').value,
-      specSize: document.getElementById('pf-size').value,
-      specQuantity: document.getElementById('pf-qty').value,
-      specMaterial: document.getElementById('pf-material').value,
-      specFinishing: document.getElementById('pf-finishing').value,
-      installAddress: document.getElementById('pf-install-addr').value,
-      internalNote: document.getElementById('pf-internal-note').value,
-      hidePrice: document.getElementById('pf-hide-price').checked,
-      watermarkEnabled: document.getElementById('pf-watermark').checked,
+      title: fields.get('pf-title'),
+      clientName: fields.get('pf-client'),
+      clientPhone: fields.get('pf-phone'),
+      category: fields.get('pf-category'),
+      dueDate: fields.get('pf-due'),
+      specSize: fields.get('pf-size'),
+      specQuantity: fields.get('pf-qty'),
+      specMaterial: fields.get('pf-material'),
+      specFinishing: fields.get('pf-finishing'),
+      installAddress: fields.get('pf-install-addr'),
+      internalNote: fields.get('pf-internal-note'),
+      hidePrice: fields.has('pf-hide-price'),
+      watermarkEnabled: fields.has('pf-watermark'),
     };
 
     if (!editing || isOwner()) {
-      payload.totalAmount = Number(document.getElementById('pf-total').value || 0);
-      payload.depositAmount = Number(document.getElementById('pf-deposit').value || 0);
-      payload.accessPin = document.getElementById('pf-pin').value.trim();
-      payload.clearPin = document.getElementById('pf-clear-pin').checked;
+      payload.totalAmount = Number(fields.get('pf-total') || 0);
+      payload.depositAmount = Number(fields.get('pf-deposit') || 0);
+      payload.accessPin = fields.get('pf-pin').trim();
+      payload.clearPin = fields.has('pf-clear-pin');
     }
 
     let targetId = state.editingProjectId;
@@ -2006,10 +1429,10 @@ export async function saveProject(e) {
       });
       showToast('Đã cập nhật thông tin đơn hàng!', 'success');
     } else {
-      const files = document.getElementById('pf-file').files;
-      const customLabels = getCustomPageLabels(document.getElementById('pf-pages-preview'));
+      const files = fields.getAll('pf-file');
+      const customLabels = fields.getAll('pageLabel').map(label => label.trim());
       const uploaded = await uploadDesignFiles(files, (msg) => {
-        btn.textContent = msg;
+        setProgress(msg);
       });
       if (customLabels.length === uploaded.length) {
         uploaded.forEach((pg, i) => {
@@ -2017,7 +1440,7 @@ export async function saveProject(e) {
         });
       }
       payload.pages = uploaded;
-      payload.note = document.getElementById('pf-note').value;
+      payload.note = fields.get('pf-note');
       const { project } = await apiFetch('/api/projects', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -2033,10 +1456,6 @@ export async function saveProject(e) {
 
     if (createdProject) {
       state.lastReadyProject = createdProject;
-      const url = getShareUrl(createdProject);
-      document.getElementById('ready-project-title').textContent = createdProject.title;
-      document.getElementById('ready-share-url').textContent = url;
-      document.getElementById('ready-open-link').href = url;
       openModal('modal-share-ready');
     }
   } catch (err) {
@@ -2046,22 +1465,21 @@ export async function saveProject(e) {
       openUpgradeModal();
     }
   } finally {
-    btn.disabled = false;
-    btn.textContent = editing ? 'Lưu thay đổi' : 'Tạo & Lấy Link Gửi Khách';
+    setProgress('');
   }
 }
 
-export async function saveVersion(e) {
+export async function saveVersion(e, setProgress) {
   e.preventDefault();
+  const form = e.currentTarget;
+  const fields = new FormData(form);
   if (!state.selectedProjectId) return;
-  const btn = document.getElementById('btn-submit-nv');
-  btn.disabled = true;
-  btn.textContent = 'Đang xử lý file...';
+  setProgress('Đang xử lý file...');
   try {
-    const files = document.getElementById('nv-file').files;
-    const customLabels = getCustomPageLabels(document.getElementById('nv-pages-preview'));
+    const files = fields.getAll('nv-file');
+    const customLabels = fields.getAll('pageLabel').map(label => label.trim());
     const pages = await uploadDesignFiles(files, (msg) => {
-      btn.textContent = msg;
+      setProgress(msg);
     });
     if (customLabels.length === pages.length) {
       pages.forEach((pg, i) => {
@@ -2072,10 +1490,9 @@ export async function saveVersion(e) {
       method: 'POST',
       body: JSON.stringify({
         pages,
-        note: document.getElementById('nv-note').value,
+        note: fields.get('nv-note'),
       }),
     });
-    paint(document.getElementById('nv-pages-preview'), '');
     closeModal('modal-new-version');
     showToast('Đã tải bản sửa mới và khóa bản cũ!', 'success');
     await refreshWorkspaceAndList();
@@ -2083,18 +1500,19 @@ export async function saveVersion(e) {
   } catch (err) {
     showToast(err.message, 'error');
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Tải lên phiên bản mới';
+    setProgress('');
   }
 }
 
 export async function cancelProject(e) {
   e.preventDefault();
+  const form = e.currentTarget;
+  const fields = new FormData(form);
   if (!state.selectedProjectId) return;
   try {
     await apiFetch(`/api/projects/${encodeURIComponent(state.selectedProjectId)}/cancel`, {
       method: 'POST',
-      body: JSON.stringify({ reason: document.getElementById('cancel-reason').value }),
+      body: JSON.stringify({ reason: fields.get('cancel-reason') }),
     });
     closeModal('modal-cancel-project');
     showToast('Đã hủy đơn hàng', 'success');
@@ -2107,17 +1525,19 @@ export async function cancelProject(e) {
 
 export async function saveSettings(e) {
   e.preventDefault();
+  const form = e.currentTarget;
+  const fields = new FormData(form);
   try {
     const { workspace } = await apiFetch('/api/workspace', {
       method: 'PUT',
       body: JSON.stringify({
-        name: document.getElementById('ws-input-name').value,
-        phone: document.getElementById('ws-input-phone').value,
-        tagline: document.getElementById('ws-input-tagline').value,
-        bank_bin: document.getElementById('ws-input-bank-bin').value,
-        bank_account: document.getElementById('ws-input-bank-account').value,
-        bank_owner: document.getElementById('ws-input-bank-owner').value,
-        telegram_chat_id: document.getElementById('ws-input-tg-chat')?.value || '',
+        name: fields.get('ws-input-name'),
+        phone: fields.get('ws-input-phone'),
+        tagline: fields.get('ws-input-tagline'),
+        bank_bin: fields.get('ws-input-bank-bin'),
+        bank_account: fields.get('ws-input-bank-account'),
+        bank_owner: fields.get('ws-input-bank-owner'),
+        telegram_chat_id: fields.get('ws-input-tg-chat') || '',
       }),
     });
     state.workspace = workspace;
@@ -2131,15 +1551,17 @@ export async function saveSettings(e) {
 
 export async function changePassword(e) {
   e.preventDefault();
+  const form = e.currentTarget;
+  const fields = new FormData(form);
   try {
     await apiFetch('/api/auth/change-password', {
       method: 'POST',
       body: JSON.stringify({
-        currentPassword: document.getElementById('cp-current').value,
-        newPassword: document.getElementById('cp-next').value,
+        currentPassword: fields.get('cp-current'),
+        newPassword: fields.get('cp-next'),
       }),
     });
-    document.getElementById('form-change-password').reset();
+    form.reset();
     showToast('Đã đổi mật khẩu cá nhân (không ảnh hưởng máy thợ khác)!', 'success');
   } catch (err) {
     showToast(err.message, 'error');
@@ -2148,10 +1570,12 @@ export async function changePassword(e) {
 
 export async function deleteAccount(e) {
   e.preventDefault();
+  const form = e.currentTarget;
+  const fields = new FormData(form);
   try {
     await apiFetch('/api/auth/account', {
       method: 'DELETE',
-      body: JSON.stringify({ password: document.getElementById('del-acc-pass').value }),
+      body: JSON.stringify({ password: fields.get('del-acc-pass') }),
     });
     closeModal('modal-settings');
     state.workspace = null;
@@ -2167,13 +1591,15 @@ export async function deleteAccount(e) {
 
 export async function requestUpgrade(e) {
   e.preventDefault();
+  const form = e.currentTarget;
+  const fields = new FormData(form);
   try {
-    const rawNote = document.getElementById('upg-note').value.trim();
+    const rawNote = fields.get('upg-note').trim();
     const termTag = `[Gói ${state.upgradeTerm}]`;
     const res = await apiFetch('/api/billing/request-upgrade', {
       method: 'POST',
       body: JSON.stringify({
-        contactPhone: document.getElementById('upg-phone').value,
+        contactPhone: fields.get('upg-phone'),
         term: state.upgradeTerm,
         note: rawNote ? `${termTag} ${rawNote}` : termTag,
       }),
@@ -2233,18 +1659,9 @@ async function refreshIfChanged() {
 }
 
 export function initializeStudio() {
-  els = {
-    authView: document.getElementById('auth-view'),
-    studioView: document.getElementById('studio-view'),
-    projectDetail: document.getElementById('project-detail'),
-  };
-
-  initModalCloseButtons();
-  initPasswordToggles();
-  bindMoneyPreview('pf-total', 'pf-total-preview');
-  bindMoneyPreview('pf-deposit', 'pf-deposit-preview');
-  initLandingInteractions();
-  document.addEventListener('click', closeDetailMenu);
   bootstrap().catch((err) => showToast(err.message, 'error'));
-  setInterval(refreshIfChanged, 30000);
+  const timer = setInterval(refreshIfChanged, 30000);
+  return () => {
+    clearInterval(timer);
+  };
 }

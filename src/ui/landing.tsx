@@ -1,5 +1,10 @@
+import { apiFetch } from './common.js';
+import { Announcement, HeroTitle, MagneticButton, MagneticDemo } from './landing-interactions.jsx';
+import { HeroProof } from '../studio/hero-proof.jsx';
+import { PasswordField } from '../studio/dialogs.jsx';
+import { ThemeToggle, SegmentedTabs } from './interactions.jsx';
 import * as studio from '../studio/studio.jsx';
-import { createContext, useContext, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 
 const navigation = [
   ['so-sanh', 'So sánh'],
@@ -8,6 +13,13 @@ const navigation = [
   ['bang-gia', 'Bảng giá'],
   ['hoi-dap', 'Hỏi đáp'],
 ];
+
+const SupportContext = createContext('');
+
+function SupportLink({ id, className, children }: { id: string, className?: string, children: React.ReactNode }) {
+  const url = useContext(SupportContext);
+  return <a href={url || '#auth-card'} id={id} className={className} target={url ? '_blank' : undefined} rel={url ? 'noopener noreferrer' : undefined}>{children}</a>;
+}
 
 type AuthTab = 'login' | 'register';
 const AuthContext = createContext<{
@@ -55,12 +67,9 @@ export function LandingHeader() {
         </nav>
         <div className="actions-row">
           <button type="button" className="btn btn-sm hide-mobile" id="btn-open-login" onClick={() => auth.jump("login")}>Đăng nhập</button>
-          <button type="button" className="btn btn-accent btn-sm hide-mobile" id="btn-hero-create" onClick={() => auth.jump("register")}>Tạo xưởng miễn phí</button>
+          <MagneticButton type="button" className="btn btn-accent btn-sm hide-mobile" id="btn-hero-create" onClick={() => auth.jump("register")}>Tạo xưởng miễn phí</MagneticButton>
           {/* Lucian UX/UI Prompt #219 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#219 */}
-          <button type="button" className="ux u219-tg" data-theme-toggle="" aria-label="Chuyển giao diện Sáng / Tối" aria-pressed="false">
-            <svg className="u219-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></g></svg>
-            <svg className="u219-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.8A5.6 5.6 0 0 1 6.2 2.5a5.6 5.6 0 1 0 7.3 7.3z" fill="currentColor"/></svg>
-          </button>
+          <ThemeToggle />
           <button className="u412-bg" type="button" ref={toggle}
             aria-controls="u412-mobile-nav" aria-expanded={open}
             aria-label={open ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
@@ -126,105 +135,25 @@ export function Hero() {
         <section className="landing-hero">
           <div>
             {/* Lucian UX/UI Prompt #419 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#419 */}
-            <h1 className="hero-title u419-title" data-enter="" data-delay="45" data-l1="Khóa bản vẽ trước khi cắt máy," data-l2="thu cọc ngay khi khách ký chốt.">
-              Khóa bản vẽ trước khi cắt máy, thu cọc ngay khi khách ký chốt.
-            </h1>
+            <HeroTitle />
             <p className="hero-sub" data-enter="" data-delay="90">
               Gửi 1 đường link qua Zalo để khách chạm ảnh hoặc PDF nhiều trang ghim chỗ sửa, ký tay khóa bản in và quét VietQR đặt cọc.
             </p>
             <div className="actions-row" data-enter="" data-delay="135">
               {/* Lucian UX/UI Prompt #002 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#002 */}
-              <div className="u002" data-state="idle">
-                <span className="u002-glow" aria-hidden="true"></span>
-                <div className="u002-mag">
-                  <DemoButton hero />
-                </div>
-              </div>
+              <MagneticDemo><DemoButton hero /></MagneticDemo>
               <a href="/p/demo-tem-caphe" className="btn">Xem phiếu đã chốt →</a>
             </div>
             <div className="hero-facts-inline" data-enter="" data-delay="135">
               <span>Mở thẳng trên Zalo</span>
               <span>Khóa PIN 4 số</span>
               <span>In Lệnh SX khổ A4</span>
-              <a href="#auth-card" id="btn-zalo-support-hero">Zalo hỗ trợ cài mẫu</a>
+              <SupportLink id="btn-zalo-support-hero">Zalo hỗ trợ cài mẫu</SupportLink>
             </div>
           </div>
 
           {/* Interactive Live Proof Frame (Figma/Linear App Window) */}
-          <aside className="sample-ticket" data-enter="" data-delay="90" aria-label="Mô phỏng phiếu duyệt tương tác">
-            <div className="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-            <div className="window-chrome">
-              <div className="actions-row" style={{ gap: "10px" }}>
-                <span className="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span>chotmau.vn/p/tra-sua-may</span>
-              </div>
-              <span className="ink-stamp pending" id="hero-ink-stamp">CHỜ DUYỆT</span>
-            </div>
-
-            <div className="sample-ticket-body">
-              <div className="row-between" style={{ marginBottom: "10px", gap: "8px" }}>
-                <div>
-                  <div className="kicker-label" style={{ marginBottom: "2px" }}>Bản 2 (2 mặt)</div>
-                  <strong className="text-base">Bảng hiệu Alu Trà Sữa Mây (4.5m × 1.8m)</strong>
-                </div>
-                <div className="actions-row" style={{ flexShrink: "0" }}>
-                  <button type="button" className="btn btn-sm" id="hero-toggle-3d" aria-pressed="false" aria-controls="hero-proof-stage" title="Bật/tắt chế độ xem 3D">3D</button>
-                </div>
-              </div>
-
-              <div className="interactive-proof-bar">
-                <span className="text-muted text-xs" id="hero-proof-hint" aria-live="polite">Chạm ghim #1, #2 hoặc bấm lên bảng để ghim thử</span>
-                <div className="actions-row">
-                  <button type="button" className="btn btn-sm" id="hero-toggle-pins" aria-pressed="false">Ẩn ghim</button>
-                  <button type="button" className="btn btn-sm btn-success" id="hero-sign-qr-btn">Ký chốt thử</button>
-                </div>
-              </div>
-
-              <div id="hero-proof-stage">
-                <div className="hero-proof-board" id="hero-proof-board">
-                  <canvas className="hero-prepress-canvas" id="hero-prepress-canvas" aria-hidden="true" tabIndex={-1}></canvas>
-                  <span className="crop-mark crop-tl" aria-hidden="true"></span>
-                  <span className="crop-mark crop-tr" aria-hidden="true"></span>
-                  <span className="crop-mark crop-bl" aria-hidden="true"></span>
-                  <span className="crop-mark crop-br" aria-hidden="true"></span>
-                  <div className="watermark-overlay" id="hero-wm-overlay" aria-hidden="true">
-                    <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
-                    <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
-                    <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
-                  </div>
-                  <img className="hero-sign-face" id="hero-sign-face" src="/artwork/may-tea.svg" width="1500" height="600" alt="Bảng hiệu Trà Sữa Mây nền xanh trà, biểu tượng mặt trời trên đồi và chữ Mây màu kem" draggable="false" />
-                  <button type="button" className="pin-marker draft" data-hero-pin="1" style={{ "--pin-x": "84%", "--pin-y": "28%" } as CSSProperties} aria-label="Xem ghim #1">1</button>
-                  <button type="button" className="pin-marker studio" data-hero-pin="2" style={{ "--pin-x": "18%", "--pin-y": "74%" } as CSSProperties} aria-label="Xem ghim #2">2</button>
-                </div>
-                <div className="hero-3d-wrap" id="hero-3d-wrap" hidden></div>
-              </div>
-
-              <div className="hero-proof-popover" id="hero-proof-popover">
-                <span id="hero-popover-text"><strong>#1 Chị Lan (Khách):</strong> Sửa số hotline trên mặt tiền và đẩy cỡ chữ tên quán lớn hơn giúp chị.</span>
-                <span className="badge badge-changes" id="hero-popover-badge">Đang xử lý</span>
-              </div>
-
-              <div className="hero-mini-qr" id="hero-mini-qr" hidden>
-                <div className="actions-row" style={{ gap: "10px", flexWrap: "nowrap" }}>
-                  <div className="hero-mini-qr-badge" aria-hidden="true">
-                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v7M14 20h3M17 17h3"/>
-                    </svg>
-                  </div>
-                  <div>
-                    <div className="text-xs" style={{ fontWeight: "700", color: "var(--cm-mint)" }}>Đã khóa bản V2 &amp; bật VietQR thu cọc</div>
-                    <div className="text-xs text-muted mono">MB Bank • 2.600.000đ • CK COC TRA SUA MAY</div>
-                  </div>
-                </div>
-                <span className="badge badge-approved">Sẵn sàng cọc</span>
-              </div>
-
-              <div className="hero-spec-bar">
-                <span>Chất liệu: <strong>Alu 3mm + Mica 3D</strong> • Tổng: <strong className="mono">5.200.000đ</strong></span>
-                <button type="button" className="btn-inline-link text-xs" id="hero-toggle-wm">Watermark: Bật</button>
-              </div>
-            </div>
-          </aside>
+          <HeroProof />
         </section>
       </div>
     </section>
@@ -277,19 +206,7 @@ export function Features() {
       </div>
 
           {/* Lucian UX/UI Prompt #414 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#414 */}
-          <div className="u414" data-enter="" data-delay="0">
-            <div className="u414-pl" role="region" aria-label="Thông báo ChốtMẫu">
-              <button className="u414-sp" type="button" tabIndex={-1} aria-label="Hiện thông báo nổi bật"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2c.4 3.4 2 5 5.4 5.4v.2c-3.4.4-5 2-5.4 5.4h-.2c-.4-3.4-2-5-5.4-5.4v-.2C5.8 6.2 7.4 4.6 7.8 1.2z"/><path d="M13 10.6c.15 1.2.75 1.8 1.95 1.95-1.2.15-1.8.75-1.95 1.95-.15-1.2-.75-1.8-1.95-1.95 1.2-.15 1.8-.75 1.95-1.95z"/></svg></button>
-              <div className="u414-bd">
-                <div className="u414-msgs">
-                  <a className="u414-m is-on" href="#quy-trinh"><span>Tách file PDF tới 20 trang/bản</span><b>Xem quy trình <i aria-hidden="true">→</i></b></a>
-                  <a className="u414-m" href="#auth-card"><span>Khóa link bằng PIN 4 số &amp; Watermark</span><b>Bảo mật <i aria-hidden="true">→</i></b></a>
-                  <a className="u414-m" href="/p/demo-tem-caphe"><span>Ký chốt xong bật VietQR thu cọc ngay</span><b>Xem mẫu <i aria-hidden="true">→</i></b></a>
-                </div>
-                <button className="u414-x" type="button" aria-label="Thu gọn thông báo"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>
-              </div>
-            </div>
-          </div>
+          <Announcement />
       <div className="bento-grid">
         <article className="bento-card bento-span-4" data-enter="" data-delay="0">
           <div>
@@ -488,10 +405,10 @@ export function WorkshopAccess() {
               <span className="panel-title">Cổng Quản Lý Xưởng</span>
             </div>
             <div className="panel-body">
-              <div className="tabs" style={{ marginBottom: "14px" }}>
+              <SegmentedTabs style={{ marginBottom: "14px" }}>
                 <button type="button" className={auth.tab === "register" ? "tab-btn active" : "tab-btn"} data-auth-tab="register" onClick={() => auth.select("register")} aria-pressed={auth.tab === "register"}>Tạo xưởng mới (Miễn phí)</button>
                 <button type="button" className={auth.tab === "login" ? "tab-btn active" : "tab-btn"} data-auth-tab="login" onClick={() => auth.select("login")} aria-pressed={auth.tab === "login"}>Đăng nhập</button>
-              </div>
+              </SegmentedTabs>
 
               <form id="form-register" onSubmit={event => submit(event, "register")} style={{ display: auth.tab === "register" ? "block" : "none" }}>
                 <div className="field">
@@ -508,10 +425,7 @@ export function WorkshopAccess() {
                 </div>
                 <div className="field">
                   <label htmlFor="reg-password">Mật khẩu (tối thiểu 6 ký tự) *</label>
-                  <div className="pass-wrap">
-                    <input className="input" id="reg-password" name="password" type="password" minLength={6} required placeholder="Tối thiểu 6 ký tự" autoComplete="new-password" />
-                    <button type="button" className="pass-toggle" data-toggle-pass="reg-password">Hiện</button>
-                  </div>
+                  <PasswordField className="input" id="reg-password" name="password" minLength={6} required placeholder="Tối thiểu 6 ký tự" autoComplete="new-password"  />
                 </div>
                 <button type="submit" className="btn btn-accent btn-block" id="btn-submit-register" disabled={pending !== null}>{pending === "register" ? "Đang tạo xưởng..." : "Tạo không gian Xưởng riêng"}</button>
               </form>
@@ -523,10 +437,7 @@ export function WorkshopAccess() {
                 </div>
                 <div className="field">
                   <label htmlFor="login-password">Mật khẩu *</label>
-                  <div className="pass-wrap">
-                    <input className="input" id="login-password" name="password" type="password" required placeholder="Nhập mật khẩu" autoComplete="current-password" />
-                    <button type="button" className="pass-toggle" data-toggle-pass="login-password">Hiện</button>
-                  </div>
+                  <PasswordField className="input" id="login-password" name="password" required placeholder="Nhập mật khẩu" autoComplete="current-password"  />
                 </div>
                 <button type="submit" className="btn btn-primary btn-block" id="btn-submit-login" disabled={pending !== null}>{pending === "login" ? "Đang đăng nhập..." : "Đăng nhập vào Xưởng"}</button>
                 <div className="callout callout-info text-xs" style={{ marginTop: "12px", textAlign: "center" }}>
@@ -568,11 +479,11 @@ export function Pricing() {
       <div className="section-head" data-enter="" data-delay="0">
         <h2 className="section-title">Chi phí minh bạch. <span className="muted">Rẻ hơn một lần đền sai một chữ trên tấm bạt.</span></h2>
         <p className="section-sub">Bắt đầu miễn phí không cần thẻ, nâng cấp Gói Pro khi xưởng chạy đơn đều.</p>
-        <div className="tabs" id="landing-price-tabs" style={{ maxWidth: "440px", margin: "16px 0 0" }}>
+        <SegmentedTabs id="landing-price-tabs" style={{ maxWidth: "440px", margin: "16px 0 0" }}>
           <button type="button" className={term === "1m" ? "tab-btn active" : "tab-btn"} data-lp-term="1m" aria-pressed={term === "1m"} onClick={() => setTerm("1m")}>Theo tháng</button>
           <button type="button" className={term === "6m" ? "tab-btn active" : "tab-btn"} data-lp-term="6m" aria-pressed={term === "6m"} onClick={() => setTerm("6m")}>6 tháng (-16%)</button>
           <button type="button" className={term === "1y" ? "tab-btn active" : "tab-btn"} data-lp-term="1y" aria-pressed={term === "1y"} onClick={() => setTerm("1y")}>1 năm (-25%)</button>
-        </div>
+        </SegmentedTabs>
       </div>
       <div className="pricing-grid">
         <div className="pricing-card" data-enter="" data-delay="0">
@@ -688,8 +599,8 @@ export function Footer() {
             <div className="text-muted">Tạo miễn phí tối đa 5 đơn đầu tiên, không cần thẻ ngân hàng.</div>
           </div>
           <div className="actions-row">
-            <a href="#auth-card" className="btn" id="btn-zalo-support-footer">Hỗ trợ Zalo 1-1</a>
-            <button type="button" className="btn btn-accent" id="btn-footer-create" onClick={() => auth.jump("register")}>Tạo xưởng miễn phí</button>
+            <SupportLink className="btn" id="btn-zalo-support-footer">Hỗ trợ Zalo 1-1</SupportLink>
+            <MagneticButton type="button" className="btn btn-accent" id="btn-footer-create" onClick={() => auth.jump("register")}>Tạo xưởng miễn phí</MagneticButton>
           </div>
         </div>
         <div className="row-between">
@@ -708,6 +619,17 @@ export function Footer() {
 }
 
 export function Landing() {
+  const studioVisible = studio.useWorkspaceVisible();
+  studio.useLandingStage();
+  const [supportUrl, setSupportUrl] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch('/api/billing/info', {signal: controller.signal}).then(info => {
+      const digits = String(info?.billing?.support_phone || info?.support_phone || '').replace(/\D/g, '');
+      if (digits) setSupportUrl('https://zalo.me/' + digits);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, []);
   const [tab, select] = useState<AuthTab>('register');
   function jump(next: AuthTab) {
     select(next);
@@ -716,8 +638,8 @@ export function Landing() {
   }
 
   return (
-    <AuthContext.Provider value={{ tab, select, jump }}>
-    <div id="auth-view">
+    <SupportContext.Provider value={supportUrl}><AuthContext.Provider value={{ tab, select, jump }}>
+    <div id="auth-view" style={{ display: studioVisible ? "none" : "block" }}>
       <LandingHeader />
       <main id="main-content">
         <Hero />
@@ -732,6 +654,6 @@ export function Landing() {
       </main>
       <Footer />
     </div>
-    </AuthContext.Provider>
+    </AuthContext.Provider></SupportContext.Provider>
   );
 }

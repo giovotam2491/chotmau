@@ -143,7 +143,7 @@ export class ChotMauStore {
   }
 
   _tx(fn) {
-    this.db.exec('BEGIN IMMEDIATE;');
+    this.db.beginWrite();
     try {
       const result = fn();
       this.db.exec('COMMIT;');
@@ -1852,14 +1852,7 @@ export class ChotMauStore {
 
     const uploadScan = this._scanOrphanUploads(60_000);
     const dataDir = this.uploadsDir ? path.dirname(this.uploadsDir) : '';
-    let dbBytes = 0;
-    if (dataDir) {
-      for (const f of ['chotmau.sqlite', 'chotmau.sqlite-wal']) {
-        try {
-          dbBytes += fs.statSync(path.join(dataDir, f)).size;
-        } catch {}
-      }
-    }
+    const dbBytes = this.db.prepare('SELECT pg_database_size(current_database()) AS bytes').get().bytes;
     const backups = dataDir ? listBackups(dataDir) : [];
     const disk = this._getDiskStats(dataDir);
 

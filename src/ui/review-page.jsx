@@ -1,13 +1,13 @@
+import {openModal} from '../studio/dialogs.jsx';
+import { ThemeToggle } from './interactions.jsx';
 import React, { useEffect, useState } from 'react';
 import {
   apiFetch,
   formatDateTime,
   formatVnd,
-  initModalCloseButtons,
-  openModal,
   showToast,
   statusMeta,
-} from '/js/common.js?v=15';
+} from './common.js';
 import { icon, renderEmpty, renderSpecTable, renderPrintNotes } from './proof.jsx';
 import { Artwork } from './review-artwork.jsx';
 import { Certificate, Deposit } from './review-payment.jsx';
@@ -67,23 +67,7 @@ function Header({ project }) {
             {meta.label}
           </span>
           {/* Lucian UX/UI Prompt #219 · MIT License (c) 2026 Seokwoooo */}
-          <button
-            type="button"
-            className="ux u219-tg"
-            data-theme-toggle=""
-            aria-label="Chuyển giao diện Sáng / Tối"
-            aria-pressed="false"
-          >
-            <svg className="u219-sun" viewBox="0 0 16 16" aria-hidden="true">
-              <circle cx="8" cy="8" r="3" fill="currentColor" />
-              <g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                <path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" />
-              </g>
-            </svg>
-            <svg className="u219-moon" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M13.5 9.8A5.6 5.6 0 0 1 6.2 2.5a5.6 5.6 0 1 0 7.3 7.3z" fill="currentColor" />
-            </svg>
-          </button>
+          <ThemeToggle />
         </div>
       </div>
     </header>
@@ -283,9 +267,6 @@ function Ticket({ project, setProject, loadProject }) {
     setProject,
   });
   useEffect(() => {
-    initModalCloseButtons();
-  }, []);
-  useEffect(() => {
     document.body.classList.toggle('has-mobile-bar', canApprove);
     return () => document.body.classList.remove('has-mobile-bar');
   }, [canApprove]);
@@ -312,26 +293,12 @@ function Ticket({ project, setProject, loadProject }) {
       $('review-artwork-stage')?.scrollIntoView({ block: 'start' });
       return;
     }
-    $('form-approve').reset();
-    $('approve-ver-label').textContent = 'Bản ' + version.version_number;
-    $('apr-name').value = localStorage.getItem('chotmau_client_name') || project.client_name || '';
-    $('apr-phone').value = project.client_phone || '';
-    $('checklist-error').style.display = 'none';
-    $('sig-error').style.display = 'none';
-    const open = anns.filter((a) => a.status !== 'resolved').length;
-    const warning = $('approve-open-pins-warn');
-    warning.textContent = open
-      ? 'Hiện còn ' + open + ' góp ý chưa đánh dấu Đã sửa trên Bản ' + version.version_number + '.'
-      : '';
-    warning.style.display = open ? 'block' : 'none';
+    forms.resetErrors();
     openModal('modal-approve');
-    requestAnimationFrame(forms.clearSignature);
   }
   function startPin(coords) {
     setDraft(coords);
     setPins(true);
-    $('pin-author').value = localStorage.getItem('chotmau_client_name') || project.client_name || '';
-    $('pin-content').value = '';
     openModal('modal-add-pin');
     setTimeout(() => $('pin-content')?.focus(), 60);
   }
@@ -540,7 +507,7 @@ function Ticket({ project, setProject, loadProject }) {
           {approvalLabel}
         </button>
       </div>
-      <ReviewDialogs {...forms} />
+      <ReviewDialogs {...forms} versionNumber={version?.version_number} openPins={anns.filter(a => a.status !== 'resolved').length} clientName={localStorage.getItem('chotmau_client_name') || project.client_name || ''} clientPhone={project.client_phone || ''} />
     </>
   );
 }
@@ -559,9 +526,6 @@ export function ReviewPage() {
   }
   useEffect(() => {
     loadProject();
-  }, []);
-  useEffect(() => {
-    import('/js/lucian-v15.js?v=15').then((module) => module.initLucianV15());
   }, []);
   return (
     <>

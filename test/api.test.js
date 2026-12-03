@@ -40,19 +40,34 @@ async function enrollTestOwner(baseUrl, key) {
 }
 
 async function startTestServer() {
+  if (process.env.DATABASE_URL) throw new Error('Use local PGHOST/PGUSER for isolated tests');
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chotmau-test-'));
   const postgresDbs = [];
-  if (process.env.DB_ENGINE === 'postgres') {
-    if (process.env.DATABASE_URL) throw new Error('Use local PGHOST/PGUSER for isolated tests');
+  const previous = { PGDATABASE: process.env.PGDATABASE, PGRESTORE_DATABASE: process.env.PGRESTORE_DATABASE, BACKUP_DIR: process.env.BACKUP_DIR };
+  function removeTestData() {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    for (const name of postgresDbs) execFileSync('dropdb', ['-w', name]);
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+  let server, db, adminKey;
+  try {
+    process.env.BACKUP_DIR = path.join(tempDir, 'backups');
     for (const key of ['PGDATABASE', 'PGRESTORE_DATABASE']) {
       const name = 'cm_test_' + crypto.randomBytes(10).toString('hex');
       execFileSync('createdb', ['-w', name]);
       postgresDbs.push(name);
       process.env[key] = name;
     }
+    ({ server, db, adminKey } = createApp({ dataDir: tempDir, adminKey: 'test-admin-secret-key' }));
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  } catch (error) {
+    db?.close();
+    removeTestData();
+    throw error;
   }
-  const { server, db, adminKey } = createApp({ dataDir: tempDir, adminKey: 'test-admin-secret-key' });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
@@ -64,8 +79,7 @@ async function startTestServer() {
     cleanup: async () => {
       await new Promise((resolve) => server.close(resolve));
       db.close();
-      for (const name of postgresDbs) execFileSync('dropdb', ['-w', name]);
-      fs.rmSync(tempDir, { recursive: true, force: true });
+      removeTestData();
     },
   };
 }
@@ -513,10 +527,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(oldSessFail.status, 401);
 
     // 13. Sprint 5: Multi-page proofing, specFinishing/installAddress, HEAD media, Staff RBAC, Demo reset & local pdf.js
-    const pdfVendorRes = await fetch(`${baseUrl}/vendor/pdf.min.mjs`);
-    assert.equal(pdfVendorRes.status, 200);
-    assert.match(pdfVendorRes.headers.get('content-type') || '', /javascript/);
-
     const studioDReg = await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({
@@ -1150,43 +1160,31 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
       assert.ok(html.includes('?v=15'), `Expected ?v=15 asset versioning in ${p}`);
       assert.ok(!html.includes('?v=14'), `Expected no stale ?v=14 asset versioning in ${p}`);
       assert.ok(html.includes('name="page-type" content="software"'));
-      assert.ok(html.includes('/js/theme-init.js?v=15'), `Expected theme-init.js?v=15 on ${p}`);
+      assert.ok(html.includes('/dist/theme.js'), `Expected theme-init.js?v=15 on ${p}`);
       assert.ok(html.includes('/css/tokens.css?v=15'), `Expected tokens.css?v=15 on ${p}`);
       assert.ok(html.includes('/css/base.css?v=15'), `Expected base.css?v=15 on ${p}`);
       assert.ok(html.includes('/css/lucian-v15.css?v=15'), `Expected lucian-v15.css?v=15 on ${p}`);
       const entry = p === '/' ? 'index' : p === '/admin' ? 'admin' : 'review';
       assert.ok(html.includes(`/dist/${entry}.js`), `Expected React entry on ${p}`);
-      if (p !== '/admin') assert.ok(html.includes('/vendor/gsap/gsap.min.js?v=15'), `Expected gsap.min.js?v=15 on ${p}`);
       if (p === '/') {
         assert.ok(html.includes('/css/landing.css?v=15'), 'Expected landing.css?v=15 on /');
         assert.ok(html.includes('/css/studio.css?v=15'), 'Expected studio.css?v=15 on /');
-        assert.ok(html.includes('/vendor/gsap/ScrollTrigger.min.js?v=15'), 'Expected ScrollTrigger.min.js?v=15 on /');
-        assert.ok(html.includes('/vendor/gsap/Flip.min.js?v=15'), 'Expected Flip.min.js?v=15 on /');
       } else {
         assert.ok(html.includes('/css/review-admin.css?v=15'), `Expected review-admin.css?v=15 on ${p}`);
       }
     }
 
     for (const assetPath of [
-      '/js/theme-init.js?v=15',
+      '/dist/theme.js',
       '/css/tokens.css?v=15',
       '/css/base.css?v=15',
       '/css/landing.css?v=15',
       '/css/studio.css?v=15',
       '/css/review-admin.css?v=15',
       '/css/lucian-v15.css?v=15',
-      '/js/lucian-v15.js?v=15',
-      '/js/common.js?v=15',
       '/dist/index.js',
       '/dist/review.js',
       '/dist/admin.js',
-      '/js/landing-stage.js',
-      '/js/landing-stage.js?v=15',
-      '/vendor/gsap/gsap.min.js',
-      '/vendor/gsap/ScrollTrigger.min.js',
-      '/vendor/gsap/Flip.min.js',
-      '/vendor/three/three.module.js',
-      '/vendor/three/three.core.js',
     ]) {
       const assetRes = await fetch(`${baseUrl}${assetPath}`);
       assert.equal(assetRes.status, 200, `Expected HTTP 200 on ${assetPath}`);

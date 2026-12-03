@@ -6,9 +6,10 @@
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const finePointerQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
 
-const gsap = window.gsap || null;
-const ScrollTrigger = window.ScrollTrigger || null;
-const Flip = window.Flip || null;
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { Flip } from 'gsap/Flip';
+
 
 if (gsap && ScrollTrigger && Flip) {
   gsap.registerPlugin(ScrollTrigger, Flip);
@@ -28,7 +29,7 @@ let is3DBusy = false;
 let userChose2D = true;
 let pendingMountToken = 0;
 let gsapMM = null;
-let workflowHoverBound = false;
+
 
 function shouldAutoMount3D() {
   return false;
@@ -951,7 +952,7 @@ async function open3DScene({ isAuto = false } = {}) {
 
   try {
     if (!threePromise) {
-      threePromise = import('/vendor/three/three.module.js');
+      threePromise = import('three');
     }
     const artwork = document.getElementById('hero-sign-face');
     const [THREE] = await Promise.all([threePromise, artwork.decode()]);
@@ -1001,11 +1002,10 @@ function handleToggle3DClick() {
   open3DScene({ isAuto: false });
 }
 
-function initWorkflowHoverSync() {
-  if (workflowHoverBound) return;
+function initWorkflowHoverSync(signal) {
   const diagram = document.getElementById('workflow-diagram');
   if (!diagram) return;
-  workflowHoverBound = true;
+
 
   const setActiveStep = (idx, active) => {
     const node = diagram.querySelector(`.workflow-node[data-step-index="${idx}"]`);
@@ -1014,19 +1014,23 @@ function initWorkflowHoverSync() {
 
   document.querySelectorAll('.step-card[data-step-index]').forEach((card) => {
     const idx = card.dataset.stepIndex;
-    card.addEventListener('mouseenter', () => setActiveStep(idx, true));
-    card.addEventListener('mouseleave', () => setActiveStep(idx, false));
-    card.addEventListener('focusin', () => setActiveStep(idx, true));
-    card.addEventListener('focusout', () => setActiveStep(idx, false));
+    card.addEventListener('mouseenter', () => setActiveStep(idx, true), { signal });
+    card.addEventListener('mouseleave', () => setActiveStep(idx, false), { signal });
+    card.addEventListener('focusin', () => setActiveStep(idx, true), { signal });
+    card.addEventListener('focusout', () => setActiveStep(idx, false), { signal });
   });
 }
 
 export function initHeroPrepressCanvas(board, isAuthVisible = isAuthViewVisibleFn) {
   const canvas = document.getElementById('hero-prepress-canvas');
-  if (!canvas || !board) return { syncState: () => {} };
+  if (!canvas || !board) return { syncState() {}, dispose() {} };
   const ctx = canvas.getContext('2d');
-  if (!ctx) return { syncState: () => {} };
+  if (!ctx) return { syncState() {}, dispose() {} };
 
+  const bindings = new AbortController();
+  const observers = [];
+  let disposed = false;
+  let roRaf = 0;
   let width = 0;
   let height = 0;
   let lastCanvasW = 0;
@@ -1178,6 +1182,7 @@ export function initHeroPrepressCanvas(board, isAuthVisible = isAuthViewVisibleF
   };
 
   const syncState = () => {
+    if (disposed) return;
     const isBoardInert = board.hasAttribute('inert');
     const authOk = typeof isAuthVisible === 'function' ? isAuthVisible() : true;
     const canAnimate =
@@ -1211,15 +1216,16 @@ export function initHeroPrepressCanvas(board, isAuthVisible = isAuthViewVisibleF
       reticle.y = ny;
       reticle.alpha = 1;
     }
-  });
+  }, {signal: bindings.signal});
 
   board.addEventListener('pointerleave', () => {
     if (qa) qa(0);
     else reticle.alpha = 0;
-  });
+  }, {signal: bindings.signal});
 
   if ('MutationObserver' in window) {
     const mo = new MutationObserver(() => syncState());
+    observers.push(mo);
     mo.observe(board, { attributes: true, attributeFilter: ['inert'] });
   }
 
@@ -1231,11 +1237,12 @@ export function initHeroPrepressCanvas(board, isAuthVisible = isAuthViewVisibleF
       },
       { threshold: 0.01 }
     );
+    observers.push(io);
     io.observe(board);
   }
 
   if ('ResizeObserver' in window) {
-    let roRaf = 0;
+
     const ro = new ResizeObserver(() => {
       if (roRaf) return;
       roRaf = requestAnimationFrame(() => {
@@ -1245,16 +1252,27 @@ export function initHeroPrepressCanvas(board, isAuthVisible = isAuthViewVisibleF
         if (!rafId) drawFrame(reducedMotionQuery.matches ? 0.32 : phase);
       });
     });
+    observers.push(ro);
     ro.observe(board);
   }
 
-  document.addEventListener('visibilitychange', syncState);
-  reducedMotionQuery.addEventListener?.('change', syncState);
+  document.addEventListener('visibilitychange', syncState, {signal: bindings.signal});
+  reducedMotionQuery.addEventListener?.('change', syncState, {signal: bindings.signal});
 
   resize();
   drawFrame(0.32);
   syncState();
-  return { syncState };
+  return {
+    syncState,
+    dispose() {
+      disposed = true;
+      bindings.abort();
+      observers.forEach(observer => observer.disconnect());
+      stopLoop();
+      cancelAnimationFrame(roRaf);
+      gsap.killTweensOf(reticle);
+    },
+  };
 }
 
 function teardownGsapLanding() {
@@ -1461,7 +1479,8 @@ export function initLandingStage({ isAuthViewVisible, showToast } = {}) {
     toggleBtn.addEventListener('click', handleToggle3DClick);
   }
 
-  initWorkflowHoverSync();
+  const bindings = new AbortController();
+  initWorkflowHoverSync(bindings.signal);
 
   const hasGsap = Boolean(gsap && ScrollTrigger && Flip);
   if (hasGsap && isAuthViewVisibleFn()) {
@@ -1472,7 +1491,17 @@ export function initLandingStage({ isAuthViewVisible, showToast } = {}) {
     open3DScene({ isAuto: true });
   }
 
-  return { hasGsap };
+  return {
+    hasGsap,
+    dispose() {
+      bindings.abort();
+      toggleBtn?.removeEventListener('click', handleToggle3DClick);
+      if (toggleBtn) delete toggleBtn.dataset.bound3d;
+      syncLandingStage(false);
+      isAuthViewVisibleFn = () => false;
+      showToastFn = () => {};
+    },
+  };
 }
 
 export function syncLandingStage(authVisible) {

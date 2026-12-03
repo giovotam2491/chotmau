@@ -29,19 +29,6 @@ function fail(message, statusCode = 403) {
 }
 
 export function createAdminAuth(db) {
-  if (db.engine !== 'postgres') db.exec(`
-    CREATE TABLE IF NOT EXISTS admin_accounts (
-      id INTEGER PRIMARY KEY CHECK(id = 1), username TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL, secret BLOB NOT NULL, last_step INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS admin_sessions (
-      id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, account_id INTEGER NOT NULL REFERENCES admin_accounts(id),
-      device TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS admin_recovery (
-      code_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES admin_accounts(id)
-    );
-  `);
   let pending;
   const configured = () => Boolean(db.prepare('SELECT 1 FROM admin_accounts LIMIT 1').get());
   function session(req) {
@@ -69,7 +56,7 @@ export function createAdminAuth(db) {
       const step = verifyCode(pending.secret, String(body.code || ''), -1);
       if (step === null) fail('Mã xác thực chưa đúng.');
       const recovery = Array.from({length: 6}, () => crypto.randomBytes(10).toString('hex'));
-      db.exec('BEGIN IMMEDIATE');
+      db.beginWrite();
       try {
         db.prepare('INSERT INTO admin_accounts VALUES (1,?,?,?,?)').run(username, hashPassword(body.password), pending.secret, step);
         for (const code of recovery) db.prepare('INSERT INTO admin_recovery VALUES (?,1)').run(hash(code));

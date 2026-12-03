@@ -1,4 +1,4 @@
-import { createRoot } from 'react-dom/client';
+import { SegmentedTabs } from '../ui/interactions.jsx';
 
 const filters = {
   all: 'Tất cả', pending_review: 'Chờ duyệt', changes_requested: 'Cần sửa',
@@ -18,7 +18,7 @@ interface Props {
   depositStatusMeta: (amount: number, status: string) => Badge | null;
   formatVnd: (amount: number) => string;
 }
-function Orders(props: Props) {
+export default function Orders(props: Props) {
   const query = props.search.trim().toLowerCase();
   const visible = props.projects.filter(p => (props.filter === 'all' || p.status === props.filter)
     && [p.title, p.client_name, p.spec_material || ''].some(text => text.toLowerCase().includes(query)));
@@ -26,11 +26,11 @@ function Orders(props: Props) {
     <div className="filter-bar">
       <input type="search" className="input" id="search-input" aria-label="Tìm tên đơn, tên khách, quy cách"
         placeholder="Tìm tên đơn, tên khách, quy cách..." value={props.search} onChange={e => props.onSearch(e.target.value)} />
-      <div className="tabs" id="filter-tabs" role="group" aria-label="Lọc trạng thái đơn">
+      <SegmentedTabs id="filter-tabs" role="group" aria-label="Lọc trạng thái đơn">
         {Object.entries(filters).map(([key,label]) => <button type="button" key={key} data-filter={key}
           className={'tab-btn' + (props.filter === key ? ' active' : '')} aria-pressed={props.filter === key}
           onClick={() => props.onFilter(key)}>{label} ({key === 'all' ? props.projects.length : props.projects.filter(p => p.status === key).length})</button>)}
-      </div>
+      </SegmentedTabs>
     </div>
     <div className="project-list" id="project-list">
       {visible.length === 0 && <div className="empty-state">Chưa có đơn nào khớp bộ lọc.</div>}
@@ -57,8 +57,4 @@ function Orders(props: Props) {
       })}
     </div>
   </>;
-}
-export function mountOrders(container: HTMLElement) {
-  const root = createRoot(container);
-  return (props: Props) => root.render(<Orders {...props} />);
 }

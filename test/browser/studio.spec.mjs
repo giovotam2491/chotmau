@@ -93,3 +93,51 @@ test('open and close a customer pin without saving a draft', async ({page}) => {
   await expect(dialog).toBeHidden();
   await expect(page.locator('.ann-list')).not.toContainText('Căn lại chữ ở góc bảng');
 });
+
+test('upload a PDF, sign the rendered proof and reopen the certificate', async ({page}) => {
+  const registration = await page.request.post('/api/auth/register', {data:{
+    name:'Xưởng kiểm thử PDF', email:`pdf-${Date.now()}@example.test`, password:'test-password-2026',
+  }});
+  expect(registration.status()).toBe(201);
+  await page.goto('/');
+  await page.locator('#btn-new-project').click();
+  // An actual vector page exercises the bundled PDF worker under the site's CSP.
+  const drawing = '0 0.5 0 rg 10 10 50 50 re f\n';
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents 4 0 R >>',
+    `<< /Length ${drawing.length} >>\nstream\n${drawing}endstream`];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [];
+  for (const [i, object] of objects.entries()) {
+    offsets.push(pdf.length);
+    pdf += `${i+1} 0 obj\n${object}\nendobj\n`;
+  }
+  const start = pdf.length;
+  pdf += 'xref\n0 5\n0000000000 65535 f \n' + offsets.map(n => String(n).padStart(10,'0')+' 00000 n \n').join('');
+  pdf += `trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+  await page.locator('#pf-file').setInputFiles({name:'mau.pdf', mimeType:'application/pdf', buffer:Buffer.from(pdf)});
+  await page.locator('#pf-title').fill('Phiếu kiểm thử PDF');
+  await page.locator('#pf-client').fill('Khách kiểm thử');
+  await page.locator('#btn-submit-pf').click();
+  const link = page.locator('#ready-open-link');
+  await expect(link).toHaveAttribute('href', /\/p\/.+/);
+  await page.goto(await link.getAttribute('href'));
+  await page.locator('#mobile-btn-approve').click();
+  await page.locator('#btn-submit-approve').click();
+  await expect(page.locator('#checklist-error')).toBeVisible();
+  for (const checkbox of await page.locator('.chk-prepress').all()) await checkbox.check();
+  await page.locator('#apr-name').fill('Khách kiểm thử');
+  await page.locator('#btn-submit-approve').click();
+  await expect(page.locator('#sig-error')).toBeVisible();
+  const canvas = page.locator('#sig-canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + 10, box.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 70, box.y + 45, {steps:6});
+  await page.mouse.up();
+  await page.locator('#btn-submit-approve').click();
+  await expect(page.locator('img.sig-preview')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('img.sig-preview')).toBeVisible();
+});

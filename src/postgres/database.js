@@ -25,14 +25,12 @@ export function openPostgres() {
     throw error;
   }
   return {
-    engine: 'postgres',
     close() { client.end(); },
+    beginWrite() {
+      client.querySync('BEGIN');
+      client.querySync('SELECT pg_advisory_xact_lock(73184519)');
+    },
     exec(sql) {
-      if (/^BEGIN IMMEDIATE;?$/i.test(sql.trim())) {
-        client.querySync('BEGIN');
-        client.querySync('SELECT pg_advisory_xact_lock(73184519)');
-        return;
-      }
       client.querySync(sql);
     },
     prepare(sql) {
