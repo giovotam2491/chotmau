@@ -526,6 +526,7 @@
 }
 
 /* Lucian UX/UI Prompt #008 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#008 */
+.btn.u008-copied::before { content: "✓"; }
 .btn.u008-copied {
   background: var(--ux-mint) !important;
   border-color: var(--ux-mint) !important;

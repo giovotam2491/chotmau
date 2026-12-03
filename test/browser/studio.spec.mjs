@@ -11,6 +11,9 @@ test('load Studio on demand, filter and open an existing order', async ({ page }
   const downloads = [];
   page.on('request', req => downloads.push(new URL(req.url()).pathname));
   await page.goto('/');
+  for (const selector of ['.hero-light-band', '#hero-prepress-canvas', '#hero-toggle-3d', '#hero-3d-wrap', '#hero-toggle-pins', '#scroll-cmyk-progress']) {
+    await expect(page.locator(selector).first()).toBeAttached();
+  }
   expect(downloads).not.toContain('/dist/studio-orders.js');
   await page.locator('#btn-demo-login').click();
   const list = page.locator('#project-list');
@@ -60,4 +63,33 @@ test('the rendered 3D sign covers the panel, including both halves', async ({ pa
       return Math.min(...halves) / (canvas.width * canvas.height);
     }, png.toString('base64'));
   }, { timeout: 15000 }).toBeGreaterThan(0.035);
+});
+
+test('edit a project in Studio and dismiss its dialog by keyboard', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#btn-demo-login').click();
+  const detail = page.locator('#project-detail');
+  await detail.locator('[data-detail-tab="specs"]').click();
+  await expect(detail.locator('.spec-table').first()).toBeVisible();
+  await page.locator('#btn-detail-more').click();
+  await page.locator('#btn-edit-project').click();
+  const dialog = page.locator('#modal-project-form');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#pf-title')).not.toHaveValue('');
+  await dialog.locator('#pf-title').fill('Bản nháp kiểm thử');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(detail).not.toContainText('Bản nháp kiểm thử');
+});
+
+test('open and close a customer pin without saving a draft', async ({page}) => {
+  await page.goto('/p/demo-tra-sua-may');
+  const artwork = page.locator('#review-artwork-stage .artwork-img');
+  await artwork.click({position: {x: 25, y: 25}});
+  const dialog = page.locator('#modal-add-pin');
+  await expect(dialog).toBeVisible();
+  await dialog.locator('#pin-content').fill('Căn lại chữ ở góc bảng');
+  await dialog.locator('[data-close-modal]').first().click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.ann-list')).not.toContainText('Căn lại chữ ở góc bảng');
 });

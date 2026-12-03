@@ -150,52 +150,6 @@ function initMagneticCta() {
   });
 }
 
-/* Lucian UX/UI Prompt #412 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#412 */
-function initMobileMenu() {
-  const topbar = document.getElementById('landing-topbar');
-  if (!topbar || topbar.dataset.boundMenu === '1') return;
-  const burger = topbar.querySelector('.u412-bg');
-  const drawer = topbar.querySelector('.u412-sh');
-  if (!burger || !drawer) return;
-  topbar.dataset.boundMenu = '1';
-
-  let isOpen = false;
-  if (!drawer.id) drawer.id = 'u412-mobile-nav';
-  burger.setAttribute('aria-controls', drawer.id);
-  drawer.inert = true;
-
-  const setOpen = (next, focusBack = false) => {
-    isOpen = Boolean(next);
-    topbar.classList.toggle('u412-open', isOpen);
-    burger.setAttribute('aria-expanded', String(isOpen));
-    burger.setAttribute('aria-label', isOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng');
-    drawer.inert = !isOpen;
-    if (focusBack) burger.focus({ preventScroll: true });
-  };
-
-  burger.addEventListener('click', () => setOpen(!isOpen));
-
-  topbar.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isOpen) {
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false, true);
-    }
-  });
-
-  drawer.querySelectorAll('a').forEach((link) => {
-    link.addEventListener('click', () => setOpen(false));
-  });
-
-  drawer.querySelectorAll('[data-mobile-jump]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const targetId = btn.getAttribute('data-mobile-jump');
-      setOpen(false);
-      if (targetId) document.getElementById(targetId)?.click();
-    });
-  });
-}
-
 /* Lucian UX/UI Prompt #414 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#414 */
 function initAnnouncementPill() {
   const root = document.querySelector('.u414');
@@ -465,59 +419,6 @@ function initUniversalSegmentedTabs() {
   }
 }
 
-/* Lucian UX/UI Prompt #424 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#424 */
-function initFaqAccordion() {
-  document.querySelectorAll('.u424, [data-u424]').forEach((root) => {
-    if (root.dataset.u424Bound === '1') return;
-    const items = Array.from(root.querySelectorAll('.u424-it'));
-    if (!items.length) return;
-    root.dataset.u424Bound = '1';
-
-    const qs = items.map((it) => it.querySelector('.u424-q')).filter(Boolean);
-    const uid = 'u424-' + Math.random().toString(36).slice(2, 7);
-
-    items.forEach((it, i) => {
-      const a = it.querySelector('.u424-a');
-      const q = qs[i];
-      if (!a || !q) return;
-      if (!q.id) q.id = `${uid}-q${i}`;
-      if (!a.id) a.id = `${uid}-a${i}`;
-      q.setAttribute('aria-controls', a.id);
-      a.setAttribute('aria-labelledby', q.id);
-      const isOpen = it.classList.contains('open');
-      q.setAttribute('aria-expanded', String(isOpen));
-      a.inert = !isOpen;
-    });
-
-    const toggle = (i) => {
-      items.forEach((it, k) => {
-        const a = it.querySelector('.u424-a');
-        const q = qs[k];
-        if (!a || !q) return;
-        const nextOpen = k === i && !it.classList.contains('open');
-        it.classList.toggle('open', nextOpen);
-        q.setAttribute('aria-expanded', String(nextOpen));
-        a.inert = !nextOpen;
-      });
-    };
-
-    qs.forEach((q, i) => {
-      q.addEventListener('click', () => toggle(i));
-      q.addEventListener('keydown', (e) => {
-        const n = qs.length;
-        const to =
-          e.key === 'ArrowDown' ? i + 1 :
-          e.key === 'ArrowUp' ? i - 1 :
-          e.key === 'Home' ? 0 :
-          e.key === 'End' ? n - 1 : null;
-        if (to === null) return;
-        e.preventDefault();
-        qs[(to + n) % n].focus();
-      });
-    });
-  });
-}
-
 /* Lucian UX/UI Prompt #432 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#432 */
 function initUploadDropzones() {
   const EXT_COLORS = {
@@ -649,11 +550,9 @@ function initDeleteModalIcon() {
 export function initLucianV15() {
   initThemeToggles();
   initMagneticCta();
-  initMobileMenu();
   initAnnouncementPill();
   initHeroWordReveal();
   initUniversalSegmentedTabs();
-  initFaqAccordion();
   initUploadDropzones();
   initSwitchFeedback();
   initDeleteModalIcon();

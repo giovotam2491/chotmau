@@ -258,7 +258,7 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.ok(upgRes.data.workspace.pending_upgrade);
 
     // 9. Public static pages OK; direct /uploads/ must be closed (404)
-    for (const p of ['/', '/p/demo-tra-sua-may', '/css/tokens.css', '/css/base.css', '/js/studio.js', '/js/review.js']) {
+    for (const p of ['/', '/p/demo-tra-sua-may', '/css/tokens.css', '/css/base.css', '/dist/index.js', '/dist/review.js']) {
       const pageRes = await fetch(`${baseUrl}${p}`);
       assert.equal(pageRes.status, 200, `Expected 200 for ${p}`);
     }
@@ -1154,20 +1154,14 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
       assert.ok(html.includes('/css/tokens.css?v=15'), `Expected tokens.css?v=15 on ${p}`);
       assert.ok(html.includes('/css/base.css?v=15'), `Expected base.css?v=15 on ${p}`);
       assert.ok(html.includes('/css/lucian-v15.css?v=15'), `Expected lucian-v15.css?v=15 on ${p}`);
-      assert.ok(html.includes('/js/lucian-v15.js?v=15'), `Expected lucian-v15.js?v=15 on ${p}`);
-      assert.ok(html.includes('/vendor/gsap/gsap.min.js?v=15'), `Expected gsap.min.js?v=15 on ${p}`);
+      const entry = p === '/' ? 'index' : p === '/admin' ? 'admin' : 'review';
+      assert.ok(html.includes(`/dist/${entry}.js`), `Expected React entry on ${p}`);
+      if (p !== '/admin') assert.ok(html.includes('/vendor/gsap/gsap.min.js?v=15'), `Expected gsap.min.js?v=15 on ${p}`);
       if (p === '/') {
-        assert.ok(html.includes('class="hero-light-band'), 'Expected hero-light-band on /');
-        assert.ok(html.includes('id="hero-prepress-canvas"'), 'Expected hero-prepress-canvas on /');
-        assert.ok(html.includes('id="hero-toggle-3d"'), 'Expected hero-toggle-3d on /');
-        assert.ok(html.includes('id="hero-3d-wrap"'), 'Expected hero-3d-wrap on /');
-        assert.ok(html.includes('id="hero-toggle-pins"'), 'Expected hero-toggle-pins on /');
-        assert.ok(html.includes('id="scroll-cmyk-progress"'), 'Expected scroll-cmyk-progress on /');
         assert.ok(html.includes('/css/landing.css?v=15'), 'Expected landing.css?v=15 on /');
         assert.ok(html.includes('/css/studio.css?v=15'), 'Expected studio.css?v=15 on /');
         assert.ok(html.includes('/vendor/gsap/ScrollTrigger.min.js?v=15'), 'Expected ScrollTrigger.min.js?v=15 on /');
         assert.ok(html.includes('/vendor/gsap/Flip.min.js?v=15'), 'Expected Flip.min.js?v=15 on /');
-        assert.ok(html.includes('/js/studio.js?v=15'), 'Expected studio.js?v=15 on /');
       } else {
         assert.ok(html.includes('/css/review-admin.css?v=15'), `Expected review-admin.css?v=15 on ${p}`);
       }
@@ -1183,9 +1177,9 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
       '/css/lucian-v15.css?v=15',
       '/js/lucian-v15.js?v=15',
       '/js/common.js?v=15',
-      '/js/studio.js?v=15',
-      '/js/review.js?v=15',
-      '/js/admin.js?v=15',
+      '/dist/index.js',
+      '/dist/review.js',
+      '/dist/admin.js',
       '/js/landing-stage.js',
       '/js/landing-stage.js?v=15',
       '/vendor/gsap/gsap.min.js',

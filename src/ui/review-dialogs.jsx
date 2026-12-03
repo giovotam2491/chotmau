@@ -1,0 +1,194 @@
+import React from 'react';
+import { createPortal } from 'react-dom';
+
+export function ReviewDialogs({ submitPin, submitApproval, submitDeposit, clearSignature }) {
+  return createPortal(
+    <>
+      {/* Modal: Ghim góp ý sửa mẫu */}
+      <div
+        className="modal-backdrop"
+        id="modal-add-pin"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-pin-modal-title"
+      >
+        <div className="modal modal-sm">
+          <div className="modal-header">
+            <strong id="add-pin-modal-title">Ghi chú chỗ cần sửa</strong>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-close-modal="modal-add-pin"
+              aria-label="Đóng hộp thoại"
+            >
+              Đóng
+            </button>
+          </div>
+          <form className="modal-body" id="form-add-pin" onSubmit={submitPin}>
+            <div className="field">
+              <label htmlFor="pin-author">Tên của bạn *</label>
+              <input className="input" id="pin-author" required placeholder="VD: Chị Lan / Anh Minh" />
+            </div>
+            <div className="field">
+              <label htmlFor="pin-content">Nội dung cần chỉnh sửa tại vị trí đã chọn *</label>
+              <textarea
+                className="textarea"
+                id="pin-content"
+                required
+                placeholder="VD: Sửa số điện thoại thành 0988..., tăng cỡ chữ to hơn một chút."
+              />
+            </div>
+            <div className="actions-end">
+              <button type="button" className="btn" data-close-modal="modal-add-pin">
+                Hủy
+              </button>
+              <button type="submit" className="btn btn-primary" id="btn-submit-pin">
+                Gửi yêu cầu sửa
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* Modal: Chốt duyệt mẫu, Checklist kiểm lỗi & Ký xác nhận */}
+      <div
+        className="modal-backdrop"
+        id="modal-approve"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="approve-modal-title"
+      >
+        <div className="modal">
+          <div className="modal-header">
+            <strong id="approve-modal-title">Xác Nhận Chốt Duyệt In</strong>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-close-modal="modal-approve"
+              aria-label="Đóng hộp thoại"
+            >
+              Đóng
+            </button>
+          </div>
+          <form className="modal-body" id="form-approve" onSubmit={submitApproval} noValidate>
+            <div className="callout callout-warn text-sm" style={{ marginBottom: '12px' }}>
+              Sau khi bấm chốt, <strong id="approve-ver-label">Bản 1</strong> sẽ được{' '}
+              <strong>khóa mẫu</strong> để xưởng đưa vào sản xuất / cắt CNC / in ấn theo đúng bản này.
+            </div>
+
+            <div className="checklist-box">
+              <div className="kicker-label">Kiểm tra 3 mục trước khi chốt (đánh dấu đủ 3 ô):</div>
+              <label className="checklist-item">
+                <input type="checkbox" className="chk-prepress" />
+                <span>
+                  Đã kiểm tra kỹ <strong>chính tả, số điện thoại &amp; địa chỉ</strong> trên mẫu.
+                </span>
+              </label>
+              <label className="checklist-item">
+                <input type="checkbox" className="chk-prepress" />
+                <span>
+                  Đã xác nhận đúng <strong>kích thước, chất liệu &amp; số lượng</strong> đặt làm.
+                </span>
+              </label>
+              <label className="checklist-item">
+                <input type="checkbox" className="chk-prepress" />
+                <span>
+                  Đồng ý khóa mẫu này làm căn cứ sản xuất (mọi thay đổi sau đó tính phí phát sinh riêng).
+                </span>
+              </label>
+            </div>
+            <div
+              className="field-error"
+              id="checklist-error"
+              style={{ display: 'none', marginBottom: '10px' }}
+            ></div>
+
+            <div
+              id="approve-open-pins-warn"
+              className="callout callout-danger text-sm"
+              style={{ display: 'none', marginBottom: '12px' }}
+            ></div>
+
+            <div className="form-grid-2">
+              <div className="field">
+                <label htmlFor="apr-name">Họ tên người duyệt *</label>
+                <input className="input" id="apr-name" required placeholder="VD: Nguyễn Thị Lan" />
+              </div>
+              <div className="field">
+                <label htmlFor="apr-phone">Số điện thoại xác nhận</label>
+                <input className="input" id="apr-phone" placeholder="09xx xxx xxx" />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="apr-note">Lời nhắn thêm cho xưởng (tùy chọn)</label>
+              <input className="input" id="apr-note" placeholder="VD: Giao trước 17h thứ Sáu." />
+            </div>
+            <div className="field">
+              <div className="row-between" style={{ marginBottom: '6px' }}>
+                <label id="sig-label" style={{ margin: '0' }}>
+                  Chữ ký xác nhận (vẽ bằng ngón tay hoặc chuột)
+                </label>
+                <button type="button" className="btn btn-sm" id="btn-clear-sig" onClick={clearSignature}>
+                  Ký lại
+                </button>
+              </div>
+              <div className="sig-wrap">
+                <canvas className="sig-canvas" id="sig-canvas" aria-labelledby="sig-label"></canvas>
+              </div>
+              <div className="field-error" id="sig-error" style={{ display: 'none' }}></div>
+            </div>
+            <div className="actions-end">
+              <button type="button" className="btn" data-close-modal="modal-approve">
+                Kiểm tra lại
+              </button>
+              <button type="submit" className="btn btn-success" id="btn-submit-approve">
+                Ký Chốt &amp; Khóa Bản In
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* Modal: Báo đã chuyển khoản đặt cọc */}
+      <div
+        className="modal-backdrop"
+        id="modal-report-deposit"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dep-modal-title"
+      >
+        <div className="modal modal-sm">
+          <div className="modal-header">
+            <strong id="dep-modal-title">Báo Đã Chuyển Khoản Cọc</strong>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-close-modal="modal-report-deposit"
+              aria-label="Đóng hộp thoại"
+            >
+              Đóng
+            </button>
+          </div>
+          <form className="modal-body" id="form-report-deposit" onSubmit={submitDeposit}>
+            <p className="text-sm text-muted" style={{ marginTop: '0' }}>
+              Sau khi bấm gửi, xưởng sẽ kiểm tra tài khoản và đưa đơn vào sản xuất ngay.
+            </p>
+            <div className="field">
+              <label htmlFor="dep-note">Ghi chú giao dịch (tùy chọn)</label>
+              <input className="input" id="dep-note" placeholder="VD: Đã CK từ VCB lúc 10:30" />
+            </div>
+            <div className="actions-end">
+              <button type="button" className="btn" data-close-modal="modal-report-deposit">
+                Hủy
+              </button>
+              <button type="submit" className="btn btn-success" id="btn-submit-report-dep">
+                Xác nhận đã chuyển khoản
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
+}

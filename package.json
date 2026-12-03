@@ -6,11 +6,12 @@
   "scripts": {
     "start": "node src/server.js",
     "backup": "node src/backup.js",
+    "pretest": "pnpm build",
     "test": "node --test test/api.test.js",
     "build": "vite build --config src/studio/vite.config.mjs",
     "typecheck": "tsc -p src/studio/tsconfig.json",
     "prestart": "pnpm build",
-    "check": "pnpm typecheck && pnpm build && pnpm test",
+    "check": "pnpm typecheck && pnpm test",
     "test:browser": "playwright test test/browser/studio.spec.mjs --workers=1"
   },
   "dependencies": {
