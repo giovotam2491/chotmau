@@ -255,15 +255,15 @@ function Confirm({ action, close }: { action: Action; close: () => void }) {
           <p id="adm-confirm-desc" className="text-sm">
             {action.description}
           </p>
-          {action.payment && (
+          {(action.payment || action.referenceLabel) && (
             <label id="adm-reference-field">
-              Mã giao dịch trên sao kê ngân hàng
+              {action.referenceLabel || 'Mã giao dịch trên sao kê ngân hàng'}
               <input
                 name="reference"
                 id="adm-bank-reference"
                 maxLength={100}
                 autoComplete="off"
-                placeholder="Nhập mã giao dịch đã nhận tiền"
+                placeholder="Nhập mã giao dịch trên sao kê"
                 autoFocus
                 required
               />
@@ -279,7 +279,7 @@ function Confirm({ action, close }: { action: Action; close: () => void }) {
               className={`btn ${action.payment ? 'btn-success' : 'btn-danger'}`}
               disabled={busy}
             >
-              {busy ? 'Đang thực hiện...' : action.payment ? 'Đã nhận tiền · Kích hoạt Pro' : 'Xác nhận'}
+              {busy ? 'Đang thực hiện...' : action.submitLabel || (action.payment ? 'Đã nhận tiền · Kích hoạt Pro' : 'Xác nhận')}
             </button>
           </div>
         </div>

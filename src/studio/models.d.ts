@@ -57,4 +57,15 @@ export interface BillingConfig {
   billing_bank_account?: string;
   billing_bank_owner?: string;
   support_phone?: string;
+  payosEnabled?: boolean;
+}
+
+export interface PayosOrder {
+  order_code: number;
+  term: string;
+  amount: number;
+  currency: string;
+  status: string;
+  created_at: string;
+  paid_at: string | null;
 }

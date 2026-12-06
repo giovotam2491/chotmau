@@ -265,6 +265,8 @@ export class WorkspaceStore extends AdministrationStore {
     const files = this.db
       .prepare<{ image_path: string }>(`
         SELECT DISTINCT image_path FROM (
+          SELECT image_path FROM workspace_uploads WHERE workspace_id = ?
+          UNION
           SELECT v.image_path FROM versions v
           JOIN projects p ON p.id = v.project_id
           WHERE p.workspace_id = ?
@@ -275,10 +277,23 @@ export class WorkspaceStore extends AdministrationStore {
           WHERE p.workspace_id = ?
         )
       `)
-      .all(workspace.id, workspace.id)
+      .all(workspace.id, workspace.id, workspace.id)
       .map((r) => r.image_path);
 
-    this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(workspace.id);
+    this._tx(() => {
+      const blockedOrder = this.db
+        .prepare<{ order_code: number }>("SELECT order_code FROM payos_orders WHERE workspace_id = ? AND status IN ('PENDING', 'PAID', 'REFUNDED') LIMIT 1")
+        .get(workspace.id);
+      if (blockedOrder) {
+        throw Object.assign(
+          new Error('Không thể tự xóa xưởng đang có đơn thanh toán chờ đối soát hoặc lịch sử giao dịch payOS. Vui lòng liên hệ hỗ trợ.'),
+          { statusCode: 409 }
+        );
+      }
+      this.db.prepare("DELETE FROM payos_orders WHERE workspace_id = ? AND status IN ('CANCELLED', 'EXPIRED', 'FAILED')").run(workspace.id);
+      this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(workspace.id);
+    });
+    this._unlinkUnreferencedFiles(files);
     return { imagePaths: files };
   }
 

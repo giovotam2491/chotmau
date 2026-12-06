@@ -154,6 +154,7 @@ export class AdministrationStore extends StoreBase {
     for (const item of scan.orphanFiles) {
       try {
         fs.rmSync(item.full, { force: true });
+        this.db.prepare('DELETE FROM workspace_uploads WHERE image_path = ?').run(`/uploads/${item.fname}`);
         removedCount += 1;
         freedBytes += item.size;
       } catch {}
@@ -390,5 +391,59 @@ export class AdministrationStore extends StoreBase {
       .run(nowIso(), requestId);
     if (info.changes === 0) throw new Error('Không tìm thấy yêu cầu đang chờ duyệt');
     return true;
+  }
+
+  refundBillingTransaction(
+    txId: string,
+    { bankReference, note = '', actor = 'CEO / Admin' }: { bankReference?: unknown; note?: unknown; actor?: string }
+  ) {
+    const cleanRef = String(bankReference ?? '').trim().toUpperCase();
+    if (typeof bankReference !== 'string' || !cleanRef || cleanRef.length > 100) {
+      throw Object.assign(new Error('Nhập mã giao dịch hoàn tiền trên sao kê, tối đa 100 ký tự.'), { statusCode: 400 });
+    }
+    return this._tx(() => {
+      const orig = this.db.prepare<Rows.BillingTransactionsRow>('SELECT * FROM billing_transactions WHERE id = ?').get(txId);
+      if (!orig) {
+        throw Object.assign(new Error('Không tìm thấy giao dịch gốc.'), { statusCode: 404 });
+      }
+      if (orig.amount <= 0 || orig.term === 'set_free' || orig.term === 'refund') {
+        throw Object.assign(new Error('Chỉ có thể hoàn tiền cho giao dịch thu phí hợp lệ.'), { statusCode: 400 });
+      }
+      const refundCode = `REFUND ${orig.id}`;
+      if (this.db.prepare("SELECT 1 FROM billing_transactions WHERE term = 'refund' AND transfer_code = ?").get(refundCode)) {
+        throw Object.assign(new Error('Giao dịch này đã được hoàn tiền trước đó.'), { statusCode: 409 });
+      }
+      if (this.db.prepare('SELECT 1 FROM billing_transactions WHERE bank_reference = ?').get(cleanRef)) {
+        throw Object.assign(new Error('Giao dịch ngân hàng này đã được ghi sổ.'), { statusCode: 409 });
+      }
+
+      const ws = this.db.prepare<Rows.WorkspacesRow>('SELECT * FROM workspaces WHERE id = ?').get(orig.workspace_id);
+      if (ws && ws.id !== 'ws_default' && ws.plan === 'pro') {
+        const curMs = ws.plan_expires_at ? Date.parse(ws.plan_expires_at) : NaN;
+        const nextMs = Number.isFinite(curMs) ? curMs - Number(orig.days || 0) * 86400000 : 0;
+        if (nextMs > Date.now()) {
+          this.db.prepare('UPDATE workspaces SET plan_expires_at = ? WHERE id = ?').run(new Date(nextMs).toISOString(), ws.id);
+        } else {
+          this.db.prepare("UPDATE workspaces SET plan = 'free', plan_expires_at = '' WHERE id = ?").run(ws.id);
+        }
+      }
+
+      if (orig.actor === 'payOS' && /^\d+$/.test(orig.transfer_code)) {
+        this.db
+          .prepare("UPDATE payos_orders SET status = 'REFUNDED' WHERE order_code = ? AND workspace_id = ?")
+          .run(Number(orig.transfer_code), orig.workspace_id);
+      }
+
+      const cleanNote = String(note || `Hoàn tiền GD ${orig.bank_reference || orig.transfer_code}`).trim();
+      this.db
+        .prepare(`
+          INSERT INTO billing_transactions (id, workspace_id, term, amount, days, transfer_code, note, actor, created_at, bank_reference)
+          VALUES (?, ?, 'refund', ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .run(uid('tx_'), orig.workspace_id, -Math.abs(orig.amount), -Math.abs(orig.days), refundCode, cleanNote, actor, nowIso(), cleanRef);
+
+      const updated = this.db.prepare<Rows.WorkspacesRow>('SELECT * FROM workspaces WHERE id = ?').get(orig.workspace_id);
+      return { ok: true, workspace: this._sanitizeWorkspace(updated, null) };
+    });
   }
 }

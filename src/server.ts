@@ -14,7 +14,7 @@ import {
   getClientIp,
   loadOrCreateAdminKey,
 } from './http.js';
-import { createPaymentService, livePaymentConfig, paymentHistory } from './payos.js';
+import { createPaymentService, livePaymentConfig, paymentHistory, type PaymentProvider } from './payos.js';
 import { createAdminRoutes } from './admin-routes.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -46,9 +46,17 @@ export function createApp({
     : path.resolve(rootDir, 'data'),
   publicDir = path.resolve(rootDir, 'public'),
   adminKey = '',
+  paymentConfig: overridePaymentConfig,
+  freeStorageLimitBytes,
+}: {
+  dataDir?: string;
+  publicDir?: string;
+  adminKey?: string;
+  paymentConfig?: { provider: PaymentProvider; origin: string } | null;
+  freeStorageLimitBytes?: number;
 } = {}) {
   const { db, uploadsDir } = createDatabase(dataDir);
-  const store = new ChotMauStore(db, uploadsDir);
+  const store = new ChotMauStore(db, uploadsDir, freeStorageLimitBytes);
   const pinSecret = loadOrCreateSecret(dataDir);
   const resolvedAdminKey = loadOrCreateAdminKey(dataDir, adminKey);
   const sentry = createSentryReporter();
@@ -58,7 +66,7 @@ export function createApp({
   const shareWriteLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30 });
   const uploadLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
 
-  const paymentConfig = livePaymentConfig();
+  const paymentConfig = overridePaymentConfig !== undefined ? overridePaymentConfig : livePaymentConfig();
   const payments = paymentConfig && createPaymentService(store, paymentConfig.provider, paymentConfig.origin);
   const paymentLimiter = createRateLimiter({ windowMs: 60000, max: 10 });
 
@@ -103,7 +111,7 @@ export function createApp({
       const clientIp = getClientIp(req);
       const isHttps = isRequestHttps(req);
 
-      if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(method) && pathname !== '/api/billing/payos/webhook') {
         const origin = req.headers.origin;
         const expectedOrigin = `${isHttps ? 'https' : 'http'}://${req.headers.host}`;
         if (req.headers['sec-fetch-site'] === 'cross-site' || (origin !== undefined && origin !== expectedOrigin)) {
@@ -178,16 +186,7 @@ export function createApp({
         const ws = requireWorkspace(req, res);
         if (!ws) return;
         const body = await readJsonBody(req);
-        const { imagePaths } = store.deleteWorkspaceAccount(ws, body);
-        for (const p of imagePaths) {
-          const fname = path.posix.basename(p || '');
-          if (fname && !fname.startsWith('demo-')) {
-            const target = safeResolve(uploadsDir, fname);
-            if (target && fs.existsSync(target)) {
-              fs.unlinkSync(target);
-            }
-          }
-        }
+        store.deleteWorkspaceAccount(ws, body);
         return sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildClearSessionCookie(isHttps) });
       }
 
@@ -385,14 +384,20 @@ export function createApp({
         if (!ext) {
           return sendError(res, 400, 'Chỉ hỗ trợ ảnh PNG, JPG, WebP, GIF hoặc SVG (file PDF được tự tách sang ảnh trước khi tải lên)');
         }
+        const { maxBytes, quotaError } = store.prepareUploadQuota(ws.id, req.headers['content-length']);
         const filename = `art-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
         const destPath = path.join(uploadsDir, filename);
+        const imagePath = `/uploads/${filename}`;
         try {
-          await streamUploadToFile(req, destPath, 25 * 1024 * 1024);
+          const writtenBytes = await streamUploadToFile(req, destPath, maxBytes, quotaError);
           validateUploadedFile(ext, destPath);
-          return sendJson(res, 201, { imagePath: `/uploads/${filename}` });
+          store.recordUpload(ws.id, imagePath, writtenBytes);
+          return sendJson(res, 201, { imagePath });
         } catch (uploadErr) {
           fs.rmSync(destPath, { force: true });
+          if (!req.complete && !res.headersSent) {
+            res.setHeader('Connection', 'close');
+          }
           throw uploadErr;
         }
       }

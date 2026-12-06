@@ -99,6 +99,8 @@ export interface Action {
   title: string;
   description: string;
   payment?: boolean;
+  referenceLabel?: string;
+  submitLabel?: string;
   run: (reference: string) => Promise<void>;
 }
 

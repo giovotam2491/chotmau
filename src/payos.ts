@@ -32,6 +32,7 @@ export function paymentHistory(store: ChotMauStore, ws: Workspace, offset: numbe
 }
 export function createPaymentService(store: ChotMauStore, provider: PaymentProvider, origin: string) {
   const db = store.db;
+  const inflight = new Map<number, Promise<{ orderCode: number; checkoutUrl?: string; status: string }>>();
   const byCode = (code: number) => db.prepare<Order>('SELECT * FROM payos_orders WHERE order_code=?').get(code);
   async function checkout(ws: Workspace, body: Record<string, unknown>) {
     assertPaymentOwner(ws);
@@ -51,12 +52,21 @@ export function createPaymentService(store: ChotMauStore, provider: PaymentProvi
     });
     if (order.status !== 'PENDING') return { orderCode: order.order_code, status: order.status };
     if (order.checkout_url) return { orderCode: order.order_code, checkoutUrl: order.checkout_url, status: order.status };
-    const redirect = origin + '/';
-    const link = await provider.paymentRequests.create({ orderCode: order.order_code, amount: order.amount, description: 'CHOTMAU', cancelUrl: redirect, returnUrl: redirect })
-      .catch(() => fail(502, 'Chưa nhận được xác nhận tạo link từ payOS.'));
-    if (link.orderCode !== order.order_code || link.amount !== order.amount || link.currency !== 'VND' || !link.paymentLinkId || !/^https:\/\/pay\.payos\.vn\//.test(link.checkoutUrl)) fail(502, 'Thông tin link thanh toán chưa khớp.');
-    db.prepare('UPDATE payos_orders SET checkout_url=?, link_id=? WHERE order_code=? AND (link_id IS NULL OR link_id=?)').run(link.checkoutUrl, link.paymentLinkId, order.order_code, link.paymentLinkId);
-    return { orderCode: order.order_code, checkoutUrl: link.checkoutUrl, status: order.status };
+    const pendingTask = inflight.get(order.order_code);
+    if (pendingTask) return pendingTask;
+
+    const redirect = origin + '/?payos_order=' + order.order_code;
+    const task = (async () => {
+      const link = await provider.paymentRequests.create({ orderCode: order.order_code, amount: order.amount, description: 'CHOTMAU', cancelUrl: redirect, returnUrl: redirect })
+        .catch(() => fail(502, 'Chưa nhận được xác nhận tạo link từ payOS.'));
+      if (link.orderCode !== order.order_code || link.amount !== order.amount || link.currency !== 'VND' || !link.paymentLinkId || !/^https:\/\/pay\.payos\.vn\//.test(link.checkoutUrl)) fail(502, 'Thông tin link thanh toán chưa khớp.');
+      db.prepare('UPDATE payos_orders SET checkout_url=?, link_id=? WHERE order_code=? AND (link_id IS NULL OR link_id=?)').run(link.checkoutUrl, link.paymentLinkId, order.order_code, link.paymentLinkId);
+      return { orderCode: order.order_code, checkoutUrl: link.checkoutUrl, status: order.status };
+    })().finally(() => {
+      inflight.delete(order.order_code);
+    });
+    inflight.set(order.order_code, task);
+    return task;
   }
   function settle(code: number, amount: number, currency: string, link: string, reference: string) {
     return store._tx(() => {
@@ -65,16 +75,18 @@ export function createPaymentService(store: ChotMauStore, provider: PaymentProvi
       if (currency !== 'VND' || amount !== order.amount || !link || (order.link_id && link !== order.link_id)) fail(409, 'Giao dịch không khớp đơn.');
       const bankReference = String(reference || '').trim().toUpperCase();
       if (!bankReference || bankReference.length > 100) fail(409, 'Thiếu mã đối soát.');
-      if (order.status === 'PAID') return;
+      if (order.status === 'PAID' || order.status === 'REFUNDED') return;
       if (db.prepare('SELECT 1 FROM billing_transactions WHERE bank_reference=?').get(bankReference)) fail(409, 'Mã giao dịch đã được ghi sổ.');
       const ws = db.prepare<{plan: string; plan_expires_at: string}>('SELECT plan,plan_expires_at FROM workspaces WHERE id=?').get(order.workspace_id);
       if (!ws) fail(409, 'Xưởng không còn tồn tại.');
       const previous = ws.plan === 'pro' ? Date.parse(ws.plan_expires_at) : 0;
       const now = Date.now();
+      const nowText = new Date(now).toISOString();
       const expires = new Date(Math.max(now, previous || 0) + order.days * 86400000).toISOString();
       if (ws.plan !== 'pro' || ws.plan_expires_at) db.prepare("UPDATE workspaces SET plan='pro', plan_expires_at=? WHERE id=?").run(expires, order.workspace_id);
+      db.prepare("UPDATE upgrade_requests SET status='approved', updated_at=? WHERE workspace_id=? AND status='pending'").run(nowText, order.workspace_id);
       db.prepare("INSERT INTO billing_transactions(id,workspace_id,term,amount,days,transfer_code,note,actor,created_at,bank_reference) VALUES(?,?,?,?,?,?,'','payOS',?,?)")
-        .run(randomUUID(),order.workspace_id,order.term,order.amount,order.days,String(code),new Date(now).toISOString(),bankReference);
+        .run(randomUUID(),order.workspace_id,order.term,order.amount,order.days,String(code),nowText,bankReference);
       db.prepare("UPDATE payos_orders SET status='PAID', link_id=?, paid_at=now() WHERE order_code=?").run(link,code);
     });
   }
@@ -87,7 +99,7 @@ export function createPaymentService(store: ChotMauStore, provider: PaymentProvi
     if (typeof code !== 'number' || !Number.isSafeInteger(code) || code <= 0) fail(400, 'Mã đơn không hợp lệ.');
     const order = byCode(code);
     if (!order || order.workspace_id !== ws.id) fail(404, 'Không tìm thấy đơn.');
-    if (order.status === 'PAID') return { status: 'PAID' };
+    if (order.status === 'PAID' || order.status === 'REFUNDED') return { status: order.status };
     const detail = await provider.paymentRequests.get(code).catch(() => fail(502, 'Chưa lấy được trạng thái từ payOS.'));
     if (detail.orderCode !== code || detail.amount !== order.amount || !order.link_id || detail.id !== order.link_id) fail(409, 'Cần đối soát thủ công mã link thanh toán.');
     if (detail.status === 'PAID') {

@@ -160,6 +160,16 @@ export function createAdminRoutes({ db, store, authLimiter, dataDir, resolvedAdm
       store.rejectUpgradeRequest(reqId);
       return sendJson(res, 200, { ok: true });
     }
+
+    const adminRefundMatch = pathname.match(/^\/api\/admin\/transactions\/([^/]+)\/refund$/);
+    if (adminRefundMatch && method === 'POST') {
+      const session = adminAuth.session(req);
+      if (!session) return sendError(res, 401, 'Vui lòng đăng nhập tài khoản quản trị', 'ADMIN_UNAUTHORIZED');
+      const txId = decodeURIComponent(adminRefundMatch[1]);
+      const body = await readJsonBody(req);
+      return sendJson(res, 200, store.refundBillingTransaction(txId, { ...body, actor: session.username }));
+    }
+
     sendError(res, 404, 'Không tìm thấy tài nguyên');
   };
 }

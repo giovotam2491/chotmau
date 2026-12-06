@@ -86,7 +86,12 @@ function readRawBody(req: http.IncomingMessage, maxBytes: number) {
   });
 }
 
-export function streamUploadToFile(req: http.IncomingMessage, destPath: string, maxBytes: number) {
+export function streamUploadToFile(
+  req: http.IncomingMessage,
+  destPath: string,
+  maxBytes: number,
+  exceedError?: () => Error
+) {
   return new Promise<number>((resolve, reject) => {
     let size = 0;
     let settled = false;
@@ -101,10 +106,11 @@ export function streamUploadToFile(req: http.IncomingMessage, destPath: string, 
     };
 
     req.on('data', (chunk) => {
+      if (settled) return;
       size += chunk.length;
       if (size > maxBytes) {
-        req.destroy();
-        fail(new Error('File tải lên vượt quá giới hạn 25MB'));
+        req.pause();
+        fail(exceedError ? exceedError() : new Error('File tải lên vượt quá giới hạn 25MB'));
         return;
       }
       ws.write(chunk);

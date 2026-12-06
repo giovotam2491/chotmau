@@ -1,5 +1,4 @@
 import type * as Rows from './postgres/rows.js';
-import fs from 'node:fs';
 import path from 'node:path';
 import { verifyPassword } from './auth.js';
 import { WorkspaceStore } from './store-workspace.js';
@@ -330,6 +329,7 @@ export class ChotMauStore extends WorkspaceStore {
       const ws = this.db.prepare<Rows.WorkspacesRow>('SELECT * FROM workspaces WHERE id = ?').get(workspace.id);
       if (!ws) throw new Error('Không tìm thấy xưởng');
       this._assertQuotaAvailable(ws);
+      this._assertOwnedUploads(ws.id, normalizedPages);
 
       const ts = nowIso();
       const projectId = uid('prj_');
@@ -609,6 +609,7 @@ export class ChotMauStore extends WorkspaceStore {
       if (isClosedProjectStatus(project.status)) {
         throw new Error('Đơn hàng đã khóa hoặc đã hủy, không thể tải thêm phiên bản');
       }
+      this._assertOwnedUploads(workspace.id, normalizedPages);
 
       const latest = this.db
         .prepare<{ max_ver: number }>('SELECT MAX(version_number) AS max_ver FROM versions WHERE project_id = ?')
@@ -1001,23 +1002,29 @@ export class ChotMauStore extends WorkspaceStore {
       )
     `).all(projectId, projectId).map((r) => r.image_path);
 
-    const info = this.db
-      .prepare('DELETE FROM projects WHERE id = ? AND workspace_id = ?')
-      .run(projectId, workspace.id);
-
-    if (info.changes > 0 && this.uploadsDir) {
-      for (const p of files) {
-        const fname = path.posix.basename(p || '');
-        if (fname && !fname.startsWith('demo-')) {
-          const ref = this.db
-            .prepare('SELECT 1 FROM versions WHERE image_path = ? UNION SELECT 1 FROM version_pages WHERE image_path = ? LIMIT 1')
-            .get(p, p);
-          if (!ref) {
-            fs.rmSync(path.join(this.uploadsDir, fname), { force: true });
+    const deleted = this._tx(() => {
+      const info = this.db
+        .prepare('DELETE FROM projects WHERE id = ? AND workspace_id = ?')
+        .run(projectId, workspace.id);
+      if (info.changes > 0) {
+        for (const p of files) {
+          const fname = path.posix.basename(p || '');
+          if (fname && !fname.startsWith('demo-')) {
+            const ref = this.db
+              .prepare('SELECT 1 FROM versions WHERE image_path = ? UNION SELECT 1 FROM version_pages WHERE image_path = ? LIMIT 1')
+              .get(p, p);
+            if (!ref) {
+              this.db.prepare('DELETE FROM workspace_uploads WHERE image_path = ? AND workspace_id = ?').run(p, workspace.id);
+            }
           }
         }
       }
+      return info.changes > 0;
+    });
+
+    if (deleted) {
+      this._unlinkUnreferencedFiles(files);
     }
-    return info.changes > 0;
+    return deleted;
   }
 }

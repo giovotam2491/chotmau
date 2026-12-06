@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,6 +9,7 @@ import crypto from 'node:crypto';
 import type { ResponseFields } from './response-fields.js';
 import { openPostgres } from '../src/postgres/database.js';
 import { createApp } from '../src/server.js';
+import type { PaymentProvider } from '../src/payos.js';
 import { runBackupSnapshot, restoreBackupSnapshot } from '../src/backup.js';
 import { createSentryReporter } from '../src/sentry.js';
 
@@ -43,7 +45,7 @@ async function enrollTestOwner(baseUrl: string, key: string) {
   return enrolled;
 }
 
-async function startTestServer() {
+async function startTestServer(options: Parameters<typeof createApp>[0] = {}) {
   if (process.env.DATABASE_URL) throw new Error('Use local PGHOST/PGUSER for isolated tests');
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chotmau-test-'));
   const postgresDbs: string[] = [];
@@ -59,6 +61,7 @@ async function startTestServer() {
   let server: ReturnType<typeof createApp>['server'];
   let db: ReturnType<typeof createApp>['db'] | undefined;
   let adminKey: string;
+  let uploadsDir: string;
   try {
     process.env.BACKUP_DIR = path.join(tempDir, 'backups');
     for (const key of ['PGDATABASE', 'PGRESTORE_DATABASE']) {
@@ -67,7 +70,7 @@ async function startTestServer() {
       postgresDbs.push(name);
       process.env[key] = name;
     }
-    ({ server, db, adminKey } = createApp({ dataDir: tempDir, adminKey: 'test-admin-secret-key' }));
+    ({ server, db, adminKey, uploadsDir } = createApp({ dataDir: tempDir, adminKey: 'test-admin-secret-key', ...options }));
     await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   } catch (error) {
     db?.close();
@@ -83,6 +86,7 @@ async function startTestServer() {
   return {
     baseUrl,
     db,
+    uploadsDir,
     dataDir: tempDir,
     adminKey,
     cleanup: async () => {
@@ -344,6 +348,30 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(wsUpdate.status, 200);
     assert.equal(wsUpdate.data.workspace.bank_bin, '970422');
 
+    const crossUploadAttempt = await reqJson<'code'>(
+      baseUrl,
+      '/api/projects',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          title: 'Dùng trộm ảnh xưởng khác',
+          clientName: 'Anh Hải',
+          imagePath,
+        }),
+      },
+      demoCookie
+    );
+    assert.equal(crossUploadAttempt.status, 403);
+    assert.equal(crossUploadAttempt.data.code, 'FORBIDDEN');
+
+    const demoUp = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/svg+xml', Cookie: demoCookie },
+      body: svg,
+    });
+    assert.equal(demoUp.status, 201);
+    const { imagePath: demoImagePath } = await demoUp.json() as { imagePath: string };
+
     const depPrjRes = await reqJson<'project'>(
       baseUrl,
       '/api/projects',
@@ -353,7 +381,7 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
           title: 'Đơn có cọc',
           clientName: 'Anh Hải',
           depositAmount: 500000,
-          imagePath,
+          imagePath: demoImagePath,
         }),
       },
       demoCookie
@@ -1380,6 +1408,668 @@ test('workspace cookies remain valid across the digest migration and expire on t
     await reqJson(baseUrl, '/api/auth/logout', { method: 'POST' }, cookie);
     assert.equal(stored(), undefined);
   } finally {
+    await cleanup();
+  }
+});
+
+function createMockPayos() {
+  let createCalls = 0;
+  const links = new Map<number, {
+    orderCode: number;
+    amount: number;
+    linkId: string;
+    checkoutUrl: string;
+    status: string;
+    transactions: { amount: number; reference: string }[];
+  }>();
+  const provider = {
+    paymentRequests: {
+      async create(req: { orderCode: number; amount: number }) {
+        createCalls += 1;
+        const linkId = `plink_${req.orderCode}`;
+        const checkoutUrl = `https://pay.payos.vn/web/${linkId}`;
+        links.set(req.orderCode, {
+          orderCode: req.orderCode,
+          amount: req.amount,
+          linkId,
+          checkoutUrl,
+          status: 'PENDING',
+          transactions: [],
+        });
+        return {
+          orderCode: req.orderCode,
+          amount: req.amount,
+          currency: 'VND',
+          paymentLinkId: linkId,
+          checkoutUrl,
+        };
+      },
+      async get(code: number) {
+        const entry = links.get(code);
+        if (!entry) throw new Error('Not found');
+        const paid = entry.status === 'PAID';
+        return {
+          id: entry.linkId,
+          orderCode: entry.orderCode,
+          amount: entry.amount,
+          amountPaid: paid ? entry.amount : 0,
+          amountRemaining: paid ? 0 : entry.amount,
+          status: entry.status,
+          transactions: entry.transactions,
+        };
+      },
+    },
+    webhooks: {
+      async verify(body: Record<string, unknown>) {
+        if (body.signature !== 'sig_valid') throw new Error('Bad signature');
+        const data = body.data as Record<string, unknown>;
+        return {
+          code: String(data.code || body.code || '00'),
+          orderCode: Number(data.orderCode),
+          amount: Number(data.amount),
+          currency: String(data.currency || 'VND'),
+          paymentLinkId: String(data.paymentLinkId || ''),
+          reference: String(data.reference || ''),
+        };
+      },
+    },
+  } as unknown as PaymentProvider;
+
+  return {
+    provider,
+    links,
+    getCreateCalls: () => createCalls,
+    markPaid(code: number, reference: string, overrideAmount?: number) {
+      const entry = links.get(code);
+      if (!entry) throw new Error(`Missing link ${code}`);
+      entry.status = 'PAID';
+      entry.transactions = [{ amount: overrideAmount ?? entry.amount, reference }];
+    },
+    markStatus(code: number, status: string) {
+      const entry = links.get(code);
+      if (!entry) throw new Error(`Missing link ${code}`);
+      entry.status = status;
+    },
+  };
+}
+
+function sendChunkedUpload(baseUrl: string, cookie: string, body: string) {
+  const url = new URL('/api/upload', baseUrl);
+  return new Promise<{ status: number; json: Record<string, unknown> }>((resolve, reject) => {
+    const req = http.request(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'image/svg+xml',
+        Cookie: cookie,
+        'Transfer-Encoding': 'chunked',
+      },
+    }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        try {
+          resolve({ status: res.statusCode || 0, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+        } catch (err) {
+          reject(err);
+        }
+      });
+    });
+    req.on('error', reject);
+    const mid = Math.floor(body.length / 2);
+    req.write(body.slice(0, mid));
+    req.write(body.slice(mid));
+    req.end();
+  });
+}
+
+test('restored pre-payOS backup migrates legacy sessions, uploads, and payOS schema cleanly', async () => {
+  if (process.env.DATABASE_URL) throw new Error('Use local PGHOST/PGUSER for isolated tests');
+  const prev = {
+    PGDATABASE: process.env.PGDATABASE,
+    PGRESTORE_DATABASE: process.env.PGRESTORE_DATABASE,
+    BACKUP_DIR: process.env.BACKUP_DIR,
+  };
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chotmau-legacy-'));
+  const srcDir = path.join(workDir, 'src-data');
+  const restoreDir = path.join(workDir, 'restore-data');
+  const backupsDir = path.join(workDir, 'backups');
+  const srcDb = 'cm_test_' + crypto.randomBytes(8).toString('hex');
+  const restoreDb = 'cm_test_' + crypto.randomBytes(8).toString('hex');
+  let app: ReturnType<typeof createApp> | undefined;
+
+  try {
+    fs.mkdirSync(path.join(srcDir, 'uploads'), { recursive: true });
+    execFileSync('createdb', ['-w', srcDb]);
+    execFileSync('createdb', ['-w', restoreDb]);
+
+    const schemaSql = path.resolve(process.cwd(), 'src/postgres/001_initial.sql');
+    execFileSync('psql', ['-X', '-w', '-v', 'ON_ERROR_STOP=1', '-d', srcDb, '-f', schemaSql]);
+
+    const rawToken = crypto.randomBytes(24).toString('hex');
+    const svgPath = '/uploads/art-legacy-1.svg';
+    fs.writeFileSync(path.join(srcDir, 'uploads', 'art-legacy-1.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"></svg>');
+
+    const seedSql = `
+      INSERT INTO workspaces (id, name, slug, owner_email, plan, created_at)
+      VALUES ('ws_legacy', 'Xưởng Cũ', 'xuong-cu', 'legacy@example.com', 'free', '2026-11-01T00:00:00.000Z');
+      INSERT INTO sessions (token, workspace_id, member_id, created_at, expires_at)
+      VALUES ('${rawToken}', 'ws_legacy', '', '2026-11-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z');
+      INSERT INTO projects (id, workspace_id, share_token, title, client_name, created_at, updated_at)
+      VALUES ('prj_legacy', 'ws_legacy', 'tok_legacy', 'Đơn cũ trước payOS', 'Khách cũ', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
+      INSERT INTO versions (id, project_id, version_number, image_path, created_at)
+      VALUES ('ver_legacy', 'prj_legacy', 1, '${svgPath}', '2026-11-01T00:00:00.000Z');
+    `;
+    execFileSync('psql', ['-X', '-w', '-v', 'ON_ERROR_STOP=1', '-d', srcDb, '-c', seedSql]);
+
+    process.env.PGDATABASE = srcDb;
+    process.env.BACKUP_DIR = backupsDir;
+    const snap = await runBackupSnapshot(srcDir);
+
+    process.env.PGRESTORE_DATABASE = restoreDb;
+    const restored = restoreBackupSnapshot(snap.backupDir, restoreDir);
+    assert.equal(restored.ok, true);
+
+    process.env.PGDATABASE = restoreDb;
+    const mockPayos = createMockPayos();
+    app = createApp({
+      dataDir: restoreDir,
+      adminKey: 'test-admin-legacy-key',
+      paymentConfig: { provider: mockPayos.provider, origin: 'https://app.chotmau.test' },
+    });
+    await new Promise<void>((resolve, reject) => app!.server.once('error', reject).listen(0, '127.0.0.1', resolve));
+    const addr = app.server.address();
+    assert.ok(addr && typeof addr !== 'string');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    assert.ok(app.db.prepare<{ reg: string | null }>("SELECT to_regclass('public.payos_orders') AS reg").get()?.reg);
+    assert.ok(app.db.prepare<{ reg: string | null }>("SELECT to_regclass('public.workspace_uploads') AS reg").get()?.reg);
+    const backfilled = app.db.prepare<{ workspace_id: string }>('SELECT workspace_id FROM workspace_uploads WHERE image_path = ?').get(svgPath);
+    assert.equal(backfilled?.workspace_id, 'ws_legacy');
+
+    const digest = crypto.createHash('sha256').update(rawToken).digest('hex');
+    assert.equal(app.db.prepare<{ token: string }>('SELECT token FROM sessions WHERE workspace_id = ?').get('ws_legacy')?.token, digest);
+
+    const legacyCookie = `chotmau_sid=${rawToken}`;
+    const listRes = await reqJson<'projects'>(baseUrl, '/api/projects', {}, legacyCookie);
+    assert.equal(listRes.status, 200);
+    assert.equal(listRes.data.projects[0].id, 'prj_legacy');
+
+    const checkoutRes = await reqJson<'orderCode'>(
+      baseUrl,
+      '/api/billing/payos/checkout',
+      { method: 'POST', body: JSON.stringify({ term: '1m', requestKey: crypto.randomUUID() }) },
+      legacyCookie
+    );
+    assert.equal(checkoutRes.status, 200);
+    const link = mockPayos.links.get(checkoutRes.data.orderCode)!;
+    const whRes = await reqJson(baseUrl, '/api/billing/payos/webhook', {
+      method: 'POST',
+      body: JSON.stringify({
+        success: true,
+        code: '00',
+        signature: 'sig_valid',
+        data: { code: '00', orderCode: link.orderCode, amount: link.amount, currency: 'VND', paymentLinkId: link.linkId, reference: 'FT-LEGACY-01' },
+      }),
+    });
+    assert.equal(whRes.status, 200);
+
+    const meRes = await reqJson<'workspace'>(baseUrl, '/api/auth/me', {}, legacyCookie);
+    assert.equal(meRes.data.workspace.plan, 'pro');
+
+    const regOther = await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng Khác', phone: '0908887766', password: 'password123' }),
+    });
+    assert.equal(regOther.status, 201);
+    const otherCookie = regOther.setCookie.split(';')[0];
+    const stealLegacy = await reqJson<'code'>(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Trộm file cũ', clientName: 'Khách', imagePath: svgPath }),
+    }, otherCookie);
+    assert.equal(stealLegacy.status, 403);
+    assert.equal(stealLegacy.data.code, 'FORBIDDEN');
+  } finally {
+    if (app) {
+      await new Promise<void>((resolve) => app!.server.close(() => resolve()));
+      app.db.close();
+    }
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    for (const dbName of [srcDb, restoreDb]) {
+      try { execFileSync('dropdb', ['-w', dbName]); } catch {}
+    }
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test('upload ownership isolation, safe account deletion, and upload-time storage quota guard', async () => {
+  const { baseUrl, uploadsDir, cleanup } = await startTestServer({ freeStorageLimitBytes: 1500 });
+  try {
+    const regA = await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng Upload A', phone: '0911000111', password: 'passwordA' }),
+    });
+    const cookieA = regA.setCookie.split(';')[0];
+    const regB = await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng Upload B', phone: '0911000222', password: 'passwordB' }),
+    });
+    const cookieB = regB.setCookie.split(';')[0];
+
+    const smallSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"></svg>';
+    const upA1 = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/svg+xml', Cookie: cookieA },
+      body: smallSvg,
+    });
+    assert.equal(upA1.status, 201);
+    const { imagePath: imgA1 } = await upA1.json() as { imagePath: string };
+
+    const upA2 = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/svg+xml', Cookie: cookieA },
+      body: smallSvg,
+    });
+    assert.equal(upA2.status, 201);
+    const { imagePath: imgAUnattached } = await upA2.json() as { imagePath: string };
+
+    const prjA = await reqJson<'project'>(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Đơn A', clientName: 'Khách A', imagePath: imgA1 }),
+    }, cookieA);
+    assert.equal(prjA.status, 201);
+
+    const svg1000 = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><!-- ${'x'.repeat(900)} --></svg>`;
+    const upB = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/svg+xml', Cookie: cookieB },
+      body: svg1000,
+    });
+    assert.equal(upB.status, 201);
+    const { imagePath: imgB } = await upB.json() as { imagePath: string };
+
+    const prjB = await reqJson<'project'>(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Đơn B', clientName: 'Khách B', imagePath: imgB }),
+    }, cookieB);
+    assert.equal(prjB.status, 201);
+
+    // Cross-workspace image reuse rejected on project creation, demo asset reuse, and addVersion
+    assert.equal((await reqJson(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Cross attached', clientName: 'K', imagePath: imgA1 }),
+    }, cookieB)).status, 403);
+    assert.equal((await reqJson(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Cross unattached', clientName: 'K', imagePath: imgAUnattached }),
+    }, cookieB)).status, 403);
+    assert.equal((await reqJson(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Cross demo', clientName: 'K', imagePath: '/uploads/demo-moc-mien-v2.svg' }),
+    }, cookieB)).status, 403);
+    assert.equal((await reqJson(baseUrl, `/api/projects/${prjB.data.project.id}/versions`, {
+      method: 'POST',
+      body: JSON.stringify({ imagePath: imgA1, note: 'Steal' }),
+    }, cookieB)).status, 403);
+
+    // Account deletion cleans up Studio A's attached + unattached files, keeps Studio B's intact
+    const delA = await reqJson(baseUrl, '/api/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ password: 'passwordA' }),
+    }, cookieA);
+    assert.equal(delA.status, 200);
+    assert.equal(fs.existsSync(path.join(uploadsDir, path.posix.basename(imgA1))), false);
+    assert.equal(fs.existsSync(path.join(uploadsDir, path.posix.basename(imgAUnattached))), false);
+    assert.equal(fs.existsSync(path.join(uploadsDir, path.posix.basename(imgB))), true);
+
+    // Upload-time quota enforcement (with Content-Length AND chunked streaming without Content-Length)
+    const svg700 = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><!-- ${'y'.repeat(620)} --></svg>`;
+    const overCl = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/svg+xml', Cookie: cookieB },
+      body: svg700,
+    });
+    assert.equal(overCl.status, 402);
+    assert.equal(((await overCl.json()) as { code?: string }).code, 'PLAN_LIMIT_REACHED');
+
+    const overChunked = await sendChunkedUpload(baseUrl, cookieB, svg700);
+    assert.equal(overChunked.status, 402);
+    assert.equal(overChunked.json.code, 'PLAN_LIMIT_REACHED');
+
+    const remainingFiles = fs.readdirSync(uploadsDir).filter((f) => !f.startsWith('demo-'));
+    assert.deepEqual(remainingFiles, [path.posix.basename(imgB)]);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurrency, missed webhook, expiry, and admin refund', async () => {
+  const mockPayos = createMockPayos();
+  const { baseUrl, db, adminKey, cleanup } = await startTestServer({
+    paymentConfig: { provider: mockPayos.provider, origin: 'https://app.chotmau.test' },
+  });
+  try {
+    const infoRes = await reqJson<'billing'>(baseUrl, '/api/billing/info');
+    assert.equal(infoRes.status, 200);
+    assert.equal(infoRes.data.billing.payosEnabled, true);
+
+    const demoLogin = await reqJson(baseUrl, '/api/auth/demo', { method: 'POST' });
+    const demoCookie = demoLogin.setCookie.split(';')[0];
+    assert.equal((await reqJson(baseUrl, '/api/billing/payos/orders', {}, demoCookie)).status, 403);
+    assert.equal((await reqJson(baseUrl, '/api/billing/payos/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ term: '1m', requestKey: crypto.randomUUID() }),
+    }, demoCookie)).status, 403);
+
+    const regE = await reqJson<'workspace'>(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng E PayOS', phone: '0922111222', email: 'e@payos.test', password: 'passwordE' }),
+    });
+    const cookieE = regE.setCookie.split(';')[0];
+    const wsEId = regE.data.workspace.id;
+
+    const regF = await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng F Expired', phone: '0922333444', password: 'passwordF' }),
+    });
+    const cookieF = regF.setCookie.split(';')[0];
+
+    // Staff & accountant RBAC blocked from payment actions
+    await reqJson(baseUrl, '/api/members', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Kế toán E', email: 'kt.e@payos.test', password: 'password123', role: 'accountant' }),
+    }, cookieE);
+    const ktLogin = await reqJson(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'kt.e@payos.test', password: 'password123' }),
+    });
+    const ktCookie = ktLogin.setCookie.split(';')[0];
+    assert.equal((await reqJson(baseUrl, '/api/billing/payos/orders', {}, ktCookie)).status, 403);
+    assert.equal((await reqJson(baseUrl, '/api/billing/payos/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ term: '1m', requestKey: crypto.randomUUID() }),
+    }, ktCookie)).status, 403);
+
+    // Submit pending manual upgrade request to verify payOS settlement clears it
+    await reqJson(baseUrl, '/api/billing/request-upgrade', {
+      method: 'POST',
+      body: JSON.stringify({ term: '1m', contactPhone: '0922111222' }),
+    }, cookieE);
+
+    // Concurrent checkout with identical requestKey creates only 1 provider link
+    const reqKey1 = crypto.randomUUID();
+    const [co1a, co1b] = await Promise.all([
+      reqJson<'orderCode' | 'checkoutUrl'>(baseUrl, '/api/billing/payos/checkout', {
+        method: 'POST',
+        body: JSON.stringify({ term: '1m', requestKey: reqKey1 }),
+      }, cookieE),
+      reqJson<'orderCode' | 'checkoutUrl'>(baseUrl, '/api/billing/payos/checkout', {
+        method: 'POST',
+        body: JSON.stringify({ term: '1m', requestKey: reqKey1 }),
+      }, cookieE),
+    ]);
+    assert.equal(co1a.status, 200);
+    assert.equal(co1b.status, 200);
+    assert.equal(co1a.data.orderCode, co1b.data.orderCode);
+    assert.equal(co1a.data.checkoutUrl, co1b.data.checkoutUrl);
+    assert.equal(mockPayos.getCreateCalls(), 1);
+    const code1 = co1a.data.orderCode;
+    const link1 = mockPayos.links.get(code1)!;
+
+    // Reusing same requestKey with different term -> 409
+    assert.equal((await reqJson(baseUrl, '/api/billing/payos/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ term: '6m', requestKey: reqKey1 }),
+    }, cookieE)).status, 409);
+
+    // Cross-workspace order isolation
+    const ordersF = await reqJson<'orders'>(baseUrl, '/api/billing/payos/orders', {}, cookieF);
+    assert.equal(ordersF.data.orders.length, 0);
+    assert.equal((await reqJson(baseUrl, '/api/billing/payos/reconcile', {
+      method: 'POST',
+      body: JSON.stringify({ orderCode: code1 }),
+    }, cookieF)).status, 404);
+
+    // Webhook edge cases: invalid sig, unknown probe, amount/currency/link mismatch, external Origin allowed
+    const sendWebhook = (payload: object, origin?: string) => reqJson(baseUrl, '/api/billing/payos/webhook', {
+      method: 'POST',
+      headers: origin ? { Origin: origin } : undefined,
+      body: JSON.stringify(payload),
+    });
+    assert.equal((await sendWebhook({
+      success: true, code: '00', signature: 'bad_sig',
+      data: { code: '00', orderCode: code1, amount: link1.amount, currency: 'VND', paymentLinkId: link1.linkId, reference: 'FT-BAD' },
+    })).status, 401);
+    assert.equal((await sendWebhook({
+      success: true, code: '00', signature: 'sig_valid',
+      data: { code: '00', orderCode: 99999999, amount: 10000, currency: 'VND', paymentLinkId: 'probe', reference: 'PROBE' },
+    }, 'https://api-merchant.payos.vn')).status, 200);
+    assert.equal((await sendWebhook({
+      success: true, code: '00', signature: 'sig_valid',
+      data: { code: '00', orderCode: code1, amount: 1000, currency: 'VND', paymentLinkId: link1.linkId, reference: 'FT-LOW' },
+    })).status, 409);
+    assert.equal((await sendWebhook({
+      success: true, code: '00', signature: 'sig_valid',
+      data: { code: '00', orderCode: code1, amount: link1.amount, currency: 'USD', paymentLinkId: link1.linkId, reference: 'FT-USD' },
+    })).status, 409);
+    assert.equal((await sendWebhook({
+      success: true, code: '00', signature: 'sig_valid',
+      data: { code: '00', orderCode: code1, amount: link1.amount, currency: 'VND', paymentLinkId: 'wrong_link', reference: 'FT-LINK' },
+    })).status, 409);
+
+    // Concurrent webhook + reconcile settles atomically once (30 days, not 60)
+    mockPayos.markPaid(code1, 'FT-RACE-01');
+    const [whRace, recRace] = await Promise.all([
+      sendWebhook({
+        success: true, code: '00', signature: 'sig_valid',
+        data: { code: '00', orderCode: code1, amount: link1.amount, currency: 'VND', paymentLinkId: link1.linkId, reference: 'FT-RACE-01' },
+      }, 'https://api-merchant.payos.vn'),
+      reqJson<'status'>(baseUrl, '/api/billing/payos/reconcile', {
+        method: 'POST',
+        body: JSON.stringify({ orderCode: code1 }),
+      }, cookieE),
+    ]);
+    assert.equal(whRace.status, 200);
+    assert.equal(recRace.status, 200);
+    assert.equal(recRace.data.status, 'PAID');
+
+    const meAfter1 = await reqJson<'workspace'>(baseUrl, '/api/auth/me', {}, cookieE);
+    assert.equal(meAfter1.data.workspace.plan, 'pro');
+    assert.equal(meAfter1.data.workspace.pending_upgrade, null);
+    assert.ok(meAfter1.data.workspace.days_remaining >= 29 && meAfter1.data.workspace.days_remaining <= 31);
+    const exp1 = meAfter1.data.workspace.plan_expires_at;
+
+    // Replay webhook on PAID order is idempotent
+    const replay = await sendWebhook({
+      success: true, code: '00', signature: 'sig_valid',
+      data: { code: '00', orderCode: code1, amount: link1.amount, currency: 'VND', paymentLinkId: link1.linkId, reference: 'FT-RACE-01' },
+    });
+    assert.equal(replay.status, 200);
+    assert.equal((await reqJson<'workspace'>(baseUrl, '/api/auth/me', {}, cookieE)).data.workspace.plan_expires_at, exp1);
+    assert.equal(db.prepare<{ n: number }>('SELECT COUNT(*) AS n FROM billing_transactions WHERE workspace_id = ?').get(wsEId)?.n, 1);
+
+    // Missed webhook -> reconcile extends Pro by +180d
+    const co2 = await reqJson<'orderCode'>(baseUrl, '/api/billing/payos/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ term: '6m', requestKey: crypto.randomUUID() }),
+    }, cookieE);
+    const code2 = co2.data.orderCode;
+    mockPayos.markPaid(code2, 'FT-MISSED-02');
+    const rec2 = await reqJson<'status'>(baseUrl, '/api/billing/payos/reconcile', {
+      method: 'POST',
+      body: JSON.stringify({ orderCode: code2 }),
+    }, cookieE);
+    assert.equal(rec2.status, 200);
+    assert.equal(rec2.data.status, 'PAID');
+    const meAfter2 = await reqJson<'workspace'>(baseUrl, '/api/auth/me', {}, cookieE);
+    assert.ok(meAfter2.data.workspace.days_remaining >= 209 && meAfter2.data.workspace.days_remaining <= 211);
+
+    // Reusing existing bank_reference on a different pending order fails 409
+    const coReuse = await reqJson<'orderCode'>(baseUrl, '/api/billing/payos/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ term: '1m', requestKey: crypto.randomUUID() }),
+    }, cookieE);
+    const linkReuse = mockPayos.links.get(coReuse.data.orderCode)!;
+    assert.equal((await sendWebhook({
+      success: true, code: '00', signature: 'sig_valid',
+      data: { code: '00', orderCode: coReuse.data.orderCode, amount: linkReuse.amount, currency: 'VND', paymentLinkId: linkReuse.linkId, reference: 'FT-RACE-01' },
+    })).status, 409);
+
+    // Expired order on Studio F + account deletion allowed when no PAID/PENDING/REFUNDED orders exist
+    const coExp = await reqJson<'orderCode'>(baseUrl, '/api/billing/payos/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ term: '1m', requestKey: crypto.randomUUID() }),
+    }, cookieF);
+    mockPayos.markStatus(coExp.data.orderCode, 'EXPIRED');
+    const recExp = await reqJson<'status'>(baseUrl, '/api/billing/payos/reconcile', {
+      method: 'POST',
+      body: JSON.stringify({ orderCode: coExp.data.orderCode }),
+    }, cookieF);
+    assert.equal(recExp.status, 200);
+    assert.equal(recExp.data.status, 'EXPIRED');
+
+    assert.equal((await reqJson(baseUrl, '/api/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ password: 'passwordE' }),
+    }, cookieE)).status, 409);
+    assert.equal((await reqJson(baseUrl, '/api/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ password: 'passwordF' }),
+    }, cookieF)).status, 200);
+
+    // Seed one project in Studio E to confirm refunding back to free preserves existing projects
+    const upE = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/svg+xml', Cookie: cookieE },
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"></svg>',
+    });
+    const { imagePath: imgE } = await upE.json() as { imagePath: string };
+    assert.equal((await reqJson(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Đơn giữ sau hoàn tiền', clientName: 'Khách E', imagePath: imgE }),
+    }, cookieE)).status, 201);
+
+    // Admin full refund flow: 6m first (remains Pro ~30d), double-refund blocked (409), 1m next (reverts to free)
+    const adminEnrolled = await enrollTestOwner(baseUrl, adminKey);
+    const adminCookie = adminEnrolled.setCookie.split(';')[0];
+    const tx1m = db.prepare<{ id: string }>('SELECT id FROM billing_transactions WHERE workspace_id = ? AND transfer_code = ?').get(wsEId, String(code1))!;
+    const tx6m = db.prepare<{ id: string }>('SELECT id FROM billing_transactions WHERE workspace_id = ? AND transfer_code = ?').get(wsEId, String(code2))!;
+
+    const ref6m = await reqJson<'workspace'>(baseUrl, `/api/admin/transactions/${tx6m.id}/refund`, {
+      method: 'POST',
+      body: JSON.stringify({ bankReference: 'RF-6M-001' }),
+    }, adminCookie);
+    assert.equal(ref6m.status, 200);
+    assert.equal(ref6m.data.workspace.plan, 'pro');
+    assert.ok(ref6m.data.workspace.days_remaining >= 28 && ref6m.data.workspace.days_remaining <= 32);
+    assert.equal(db.prepare<{ status: string }>('SELECT status FROM payos_orders WHERE order_code = ?').get(code2)?.status, 'REFUNDED');
+
+    assert.equal((await reqJson(baseUrl, `/api/admin/transactions/${tx6m.id}/refund`, {
+      method: 'POST',
+      body: JSON.stringify({ bankReference: 'RF-6M-DUP' }),
+    }, adminCookie)).status, 409);
+
+    const ref1m = await reqJson<'workspace'>(baseUrl, `/api/admin/transactions/${tx1m.id}/refund`, {
+      method: 'POST',
+      body: JSON.stringify({ bankReference: 'RF-1M-002' }),
+    }, adminCookie);
+    assert.equal(ref1m.status, 200);
+    assert.equal(ref1m.data.workspace.plan, 'free');
+    assert.equal(ref1m.data.workspace.plan_expires_at, '');
+    assert.equal(db.prepare<{ status: string }>('SELECT status FROM payos_orders WHERE order_code = ?').get(code1)?.status, 'REFUNDED');
+
+    const dashFinal = await reqJson<'stats' | 'billingTransactions'>(baseUrl, '/api/admin/dashboard', {}, adminCookie);
+    assert.equal(dashFinal.data.stats.totalRevenue, 0);
+    assert.equal(dashFinal.data.billingTransactions.length, 4);
+
+    const projectsAfterRefund = await reqJson<'projects'>(baseUrl, '/api/projects', {}, cookieE);
+    assert.equal(projectsAfterRefund.status, 200);
+    assert.equal(projectsAfterRefund.data.projects.length, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Turnstile challenge configuration and verification edge cases', async () => {
+  const prevEnv = {
+    TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
+    TURNSTILE_SECRET: process.env.TURNSTILE_SECRET,
+    TURNSTILE_HOSTNAME: process.env.TURNSTILE_HOSTNAME,
+  };
+  const realFetch = globalThis.fetch;
+  let verifyResponder: () => Promise<Response> = async () => new Response(JSON.stringify({ success: false }), { status: 200 });
+
+  const { baseUrl, adminKey, cleanup } = await startTestServer();
+  try {
+    // Partial config returns 503
+    process.env.TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
+    delete process.env.TURNSTILE_SECRET;
+    delete process.env.TURNSTILE_HOSTNAME;
+    assert.equal((await reqJson(baseUrl, '/api/auth/challenge')).status, 503);
+
+    // Full config exercises siteverify outcomes
+    process.env.TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
+    process.env.TURNSTILE_SECRET = '1x0000000000000000000000000000000AA';
+    process.env.TURNSTILE_HOSTNAME = 'app.chotmau.test';
+
+    globalThis.fetch = (async (input, init) => {
+      if (String(input) === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+        return verifyResponder();
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const challengeCfg = await reqJson<'sitekey'>(baseUrl, '/api/auth/challenge');
+    assert.equal(challengeCfg.status, 200);
+    assert.equal(challengeCfg.data.sitekey, '1x00000000000000000000AA');
+
+    // Missing token -> 403
+    assert.equal((await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123' }),
+    })).status, 403);
+
+    // Action mismatch -> 403
+    verifyResponder = async () => new Response(JSON.stringify({ success: true, action: 'login', hostname: 'app.chotmau.test' }), { status: 200 });
+    assert.equal((await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123', 'cf-turnstile-response': 'tok-1' }),
+    })).status, 403);
+
+    // Hostname mismatch -> 403
+    verifyResponder = async () => new Response(JSON.stringify({ success: true, action: 'register', hostname: 'evil.invalid' }), { status: 200 });
+    assert.equal((await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123', 'cf-turnstile-response': 'tok-2' }),
+    })).status, 403);
+
+    // Upstream failure -> 503
+    verifyResponder = async () => new Response('down', { status: 500 });
+    assert.equal((await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123', 'cf-turnstile-response': 'tok-3' }),
+    })).status, 503);
+
+    // Valid token -> 201 on register & 200 on admin setup
+    verifyResponder = async () => new Response(JSON.stringify({ success: true, action: 'register', hostname: 'app.chotmau.test' }), { status: 200 });
+    assert.equal((await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123', 'cf-turnstile-response': 'tok-ok' }),
+    })).status, 201);
+
+    verifyResponder = async () => new Response(JSON.stringify({ success: true, action: 'admin_setup', hostname: 'app.chotmau.test' }), { status: 200 });
+    assert.equal((await reqJson(baseUrl, '/api/admin/setup', {
+      method: 'POST',
+      body: JSON.stringify({ key: adminKey, 'cf-turnstile-response': 'tok-adm' }),
+    })).status, 200);
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
     await cleanup();
   }
 });

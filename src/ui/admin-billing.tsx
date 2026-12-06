@@ -8,6 +8,7 @@ import {
   type Action,
   type Dashboard,
   type Term,
+  type Transaction,
   type Upgrade,
   type Workspace,
 } from './admin-data';
@@ -48,6 +49,25 @@ function approve({ data, confirm, reload }: Props, id: string, term: Term, sourc
 
 export function Billing(props: Props) {
   const { data, confirm, reload } = props;
+  const refundedIds = new Set(
+    data.billingTransactions
+      .filter((row) => row.term === 'refund')
+      .map((row) => row.transfer_code.replace(/^REFUND\s+/, ''))
+  );
+  const refundTx = (row: Transaction) =>
+    confirm({
+      title: 'Hoàn tiền giao dịch Pro',
+      description: `Xác nhận hoàn 100% ${formatVnd(row.amount)} cho "${row.workspace_name}" và trừ ${row.days} ngày sử dụng Pro?`,
+      referenceLabel: 'Mã giao dịch hoàn tiền trên sao kê',
+      submitLabel: 'Xác nhận hoàn 100%',
+      run: async (bankReference) => {
+        await request(`/api/admin/transactions/${encodeURIComponent(row.id)}/refund`, 'POST', {
+          bankReference,
+        });
+        showToast('Đã hoàn tiền và cập nhật hạn gói cho xưởng.', 'success');
+        await reload();
+      },
+    });
   const reject = (row: Upgrade) =>
     confirm({
       title: 'Từ chối yêu cầu nâng cấp',
@@ -141,14 +161,16 @@ export function Billing(props: Props) {
           )}
           {data.billingTransactions.map((row) => {
             const free = row.term === 'set_free';
+            const refund = row.term === 'refund';
+            const canRefund = row.amount > 0 && !free && !refund && !refundedIds.has(row.id);
             return (
               <div key={row.id} className="adm-ws-card">
                 <div className="adm-card-grid">
                   <div>
                     <div className="actions-row">
                       <strong className="text-sm">{row.workspace_name}</strong>
-                      <span className={`badge mono ${free ? 'badge-cancelled' : 'badge-approved'}`}>
-                        {free ? 'Hạ về Free' : `${(row.term || '1m').toUpperCase()} • +${row.days}d`}
+                      <span className={`badge mono ${free || refund ? 'badge-cancelled' : 'badge-approved'}`}>
+                        {free ? 'Hạ về Free' : refund ? `Hoàn tiền • ${row.days}d` : `${(row.term || '1m').toUpperCase()} • +${row.days}d`}
                       </span>
                       {row.bank_reference && (
                         <span className="text-xs">
@@ -163,9 +185,21 @@ export function Billing(props: Props) {
                       {row.note && ` • "${row.note}"`}
                     </div>
                   </div>
-                  <strong className={`mono ${free ? 'text-muted' : 'text-success'}`}>
-                    {free ? '0đ' : '+' + formatVnd(row.amount)}
-                  </strong>
+                  <div className="actions-row">
+                    <strong className={`mono ${free ? 'text-muted' : refund ? 'text-danger' : 'text-success'}`}>
+                      {free ? '0đ' : refund ? formatVnd(row.amount) : '+' + formatVnd(row.amount)}
+                    </strong>
+                    {canRefund && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        data-refund-tx={row.id}
+                        onClick={() => refundTx(row)}
+                      >
+                        Hoàn tiền
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );

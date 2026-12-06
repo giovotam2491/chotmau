@@ -1,7 +1,7 @@
 import { proofWatermark } from '../ui/review-model';
 import { ReviewPreview } from '../ui/review-preview.tsx';
 import type { DraftPin, ReviewProject } from '../ui/review-model';
-import type { BillingConfig, Member, StudioWorkspace } from './models';
+import type { BillingConfig, Member, PayosOrder, StudioWorkspace } from './models';
 import { lazy, Suspense, useSyncExternalStore, useRef, useEffect, useState } from 'react';
 import { openModal, closeModal } from './dialogs';
 import { SegmentedTabs } from '../ui/interactions';
@@ -129,7 +129,34 @@ export function useLandingStage() {
 }
 
 async function bootstrap() {
-  const { workspace } = await apiFetch<{workspace: StudioWorkspace | null}>('/api/auth/me');
+  const params = new URLSearchParams(window.location.search);
+  const rawOrder = params.get('payos_order');
+  if (rawOrder !== null) {
+    params.delete('payos_order');
+    const nextQuery = params.toString();
+    window.history.replaceState(null, '', window.location.pathname + (nextQuery ? `?${nextQuery}` : '') + window.location.hash);
+  }
+  let { workspace } = await apiFetch<{workspace: StudioWorkspace | null}>('/api/auth/me');
+  if (rawOrder && /^\d+$/.test(rawOrder) && workspace && !workspace.is_demo && workspace.current_member?.role === 'owner') {
+    const orderCode = Number(rawOrder);
+    if (Number.isSafeInteger(orderCode) && orderCode > 0) {
+      try {
+        const rec = await apiFetch<{ status: string }>('/api/billing/payos/reconcile', {
+          method: 'POST',
+          body: JSON.stringify({ orderCode }),
+        });
+        if (rec.status === 'PAID') {
+          const refreshed = await apiFetch<{ workspace: StudioWorkspace | null }>('/api/auth/me');
+          workspace = refreshed.workspace;
+          showToast('Đã thanh toán và kích hoạt Gói Pro thành công!', 'success');
+        } else if (['CANCELLED', 'EXPIRED', 'FAILED'].includes(rec.status)) {
+          showToast('Giao dịch thanh toán chưa hoàn tất hoặc đã hủy.', 'error');
+        }
+      } catch (err) {
+        showToast(errorMessage(err), 'error');
+      }
+    }
+  }
   state.workspace = workspace;
   listeners.forEach(listener => listener());
   if (workspace) await enterStudio();
@@ -1230,8 +1257,96 @@ export function MemberRows() {
   return useSyncExternalStore(subscribeSummary, () => memberRows);
 }
 
+const PAYOS_STATUS_META: Record<string, { label: string; cls: string }> = {
+  PENDING: { label: 'Đang chờ', cls: 'badge-changes' },
+  PAID: { label: 'Đã thanh toán', cls: 'badge-approved' },
+  CANCELLED: { label: 'Đã hủy', cls: 'badge-cancelled' },
+  EXPIRED: { label: 'Hết hạn', cls: 'badge-cancelled' },
+  FAILED: { label: 'Thất bại', cls: 'badge-cancelled' },
+  REFUNDED: { label: 'Đã hoàn tiền', cls: 'badge-cancelled' },
+};
+
 export function UpgradePayment({ ws, cfg, term, setTerm }: {ws: StudioWorkspace; cfg: BillingConfig; term: string; setTerm(term: string): void}) {
   const [failedUrl, setFailedUrl] = useState('');
+  const canPayos = Boolean(cfg.payosEnabled && !ws.is_demo && ws.current_member?.role === 'owner');
+  const requestKeysRef = useRef<Record<string, string>>({});
+  const [payosBusy, setPayosBusy] = useState(false);
+  const [orders, setOrders] = useState<PayosOrder[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [hasMoreOrders, setHasMoreOrders] = useState(false);
+  const [reconcilingCode, setReconcilingCode] = useState<number | null>(null);
+
+  async function loadOrders(offset = 0, append = false) {
+    if (!canPayos) return;
+    setOrdersLoading(true);
+    try {
+      const { orders: batch } = await apiFetch<{ orders: PayosOrder[] }>(`/api/billing/payos/orders?offset=${offset}`);
+      setOrders((prev) => (append ? [...prev, ...batch] : batch));
+      setHasMoreOrders(batch.length === 25);
+    } catch {
+      if (!append) setOrders([]);
+    } finally {
+      setOrdersLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (canPayos) {
+      loadOrders(0, false);
+    }
+  }, [canPayos, ws.id]);
+
+  async function startPayosCheckout() {
+    if (!canPayos || payosBusy) return;
+    setPayosBusy(true);
+    try {
+      const requestKey = (requestKeysRef.current[term] ??= crypto.randomUUID());
+      const res = await apiFetch<{ orderCode: number; checkoutUrl?: string; status: string }>('/api/billing/payos/checkout', {
+        method: 'POST',
+        body: JSON.stringify({ term, requestKey }),
+      });
+      if (res.checkoutUrl && /^https:\/\/pay\.payos\.vn\//.test(res.checkoutUrl)) {
+        window.location.assign(res.checkoutUrl);
+        return;
+      }
+      if (res.status && res.status !== 'PENDING') {
+        delete requestKeysRef.current[term];
+        await loadOrders(0, false);
+        if (res.status === 'PAID') {
+          await bootstrap();
+          closeModal('modal-upgrade');
+          showToast('Đã thanh toán và kích hoạt Gói Pro thành công!', 'success');
+        }
+      }
+    } catch (err) {
+      showToast(errorMessage(err), 'error');
+    } finally {
+      setPayosBusy(false);
+    }
+  }
+
+  async function reconcileOrder(orderCode: number) {
+    if (!canPayos || reconcilingCode !== null) return;
+    setReconcilingCode(orderCode);
+    try {
+      const res = await apiFetch<{ status: string }>('/api/billing/payos/reconcile', {
+        method: 'POST',
+        body: JSON.stringify({ orderCode }),
+      });
+      await loadOrders(0, false);
+      if (res.status === 'PAID') {
+        await bootstrap();
+        showToast('Đã thanh toán và kích hoạt Gói Pro thành công!', 'success');
+      } else {
+        showToast(`Trạng thái đơn #${orderCode}: ${PAYOS_STATUS_META[res.status]?.label || res.status}`, 'default');
+      }
+    } catch (err) {
+      showToast(errorMessage(err), 'error');
+    } finally {
+      setReconcilingCode(null);
+    }
+  }
+
   const termMap: Record<string, {label: string; amount: number}> = {
     '1m': { label: '1 tháng', amount: cfg.price_1m || 99000 },
     '6m': { label: '6 tháng', amount: cfg.price_6m || 499000 },
@@ -1249,6 +1364,45 @@ export function UpgradePayment({ ws, cfg, term, setTerm }: {ws: StudioWorkspace;
         <button type="button" key={id} className={'tab-btn' + (id === term ? ' active' : '')} data-upg-term={id} onClick={() => { state.upgradeTerm = id; setTerm(id); }}>{item.label} ({Math.round(item.amount / 1000)}k)</button>
       )}</SegmentedTabs>
     </div>
+    {canPayos && (
+      <div id="upg-payos-box" className="callout" style={{ background: 'var(--cm-surface-2)', border: '1px solid var(--cm-line)', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div className="text-sm">
+            <strong>Thanh toán tự động qua payOS</strong>
+            <div className="text-xs text-muted">Kích hoạt Pro ngay sau khi chuyển khoản gói {chosen.label} ({formatVnd(chosen.amount)})</div>
+          </div>
+          <button type="button" className="btn btn-primary" id="btn-payos-checkout" disabled={payosBusy} onClick={startPayosCheckout}>
+            {payosBusy ? 'Đang tạo link...' : `Thanh toán ngay (${formatVnd(chosen.amount)})`}
+          </button>
+        </div>
+        <div id="upg-payos-history" style={{ marginTop: 10, borderTop: '1px solid var(--cm-line)', paddingTop: 8 }}>
+          <div className="text-xs text-muted" style={{ fontWeight: 600, marginBottom: 6 }}>Lịch sử giao dịch payOS</div>
+          {ordersLoading && orders.length === 0 && <div className="text-xs text-muted">Đang tải lịch sử...</div>}
+          {!ordersLoading && orders.length === 0 && <div className="text-xs text-muted">Chưa có giao dịch payOS nào.</div>}
+          {orders.map((order) => {
+            const meta = PAYOS_STATUS_META[order.status] || { label: order.status, cls: 'badge-locked' };
+            return (
+              <div key={order.order_code} className="text-xs" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: '1px solid var(--cm-line)', flexWrap: 'wrap' }}>
+                <div>
+                  <span className="mono" style={{ fontWeight: 600 }}>#{order.order_code}</span> • {(order.term || '1m').toUpperCase()} • {formatVnd(order.amount)} • <span className={`badge ${meta.cls}`}>{meta.label}</span>
+                  <div className="text-muted">{formatDateTime(order.paid_at || order.created_at)}</div>
+                </div>
+                {order.status === 'PENDING' && (
+                  <button type="button" className="btn btn-sm" data-reconcile-order={order.order_code} disabled={reconcilingCode === order.order_code} onClick={() => reconcileOrder(order.order_code)}>
+                    {reconcilingCode === order.order_code ? 'Đang kiểm tra...' : 'Kiểm tra trạng thái'}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          {hasMoreOrders && (
+            <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} disabled={ordersLoading} onClick={() => loadOrders(orders.length, true)}>
+              {ordersLoading ? 'Đang tải...' : 'Xem thêm'}
+            </button>
+          )}
+        </div>
+      </div>
+    )}
     <div id="upg-bank-box" className="callout" style={{ background: 'var(--cm-surface-2)', border: '1px solid var(--cm-line)', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
       <img id="upg-qr-img" src={qr || undefined} alt="QR ChốtMẫu Pro" className="qr-frame" style={{width:110,height:110,padding:4, display:qr && failedUrl !== qr ? 'block' : 'none'}} onError={() => setFailedUrl(qr)} />
       <div id="upg-bank-text" className="text-sm" style={{flex:1,minWidth:200}}>{hasBank ? (
@@ -1306,13 +1460,11 @@ async function openUpgradeModal() {
   }
   const ws = state.workspace;
   if (!ws) return;
-  if (!state.billing) {
-    try {
-      const { billing } = await apiFetch<{billing: BillingConfig}>('/api/billing/info');
-      state.billing = billing;
-    } catch {
-      // fallback defaults
-    }
+  try {
+    const { billing } = await apiFetch<{billing: BillingConfig}>('/api/billing/info');
+    state.billing = billing;
+  } catch {
+    // fallback defaults
   }
   publishSummary();
   openModal('modal-upgrade');

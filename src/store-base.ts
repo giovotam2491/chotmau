@@ -3,7 +3,7 @@ import type * as Rows from './postgres/rows.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  FREE_PLAN_LIMIT, FREE_STORAGE_LIMIT_BYTES, nowIso, uid,
+  FREE_PLAN_LIMIT, FREE_STORAGE_LIMIT_BYTES, forbiddenError, nowIso, uid,
 } from './store-helpers.js';
 
 export type Workspace = NonNullable<ReturnType<StoreBase['_sanitizeWorkspace']>>;
@@ -11,10 +11,12 @@ export type Workspace = NonNullable<ReturnType<StoreBase['_sanitizeWorkspace']>>
 export class StoreBase {
   readonly db: Database;
   readonly uploadsDir: string;
+  readonly freeStorageLimitBytes: number;
 
-  constructor(db: Database, uploadsDir = '') {
+  constructor(db: Database, uploadsDir = '', freeStorageLimitBytes = FREE_STORAGE_LIMIT_BYTES) {
     this.db = db;
     this.uploadsDir = uploadsDir;
+    this.freeStorageLimitBytes = freeStorageLimitBytes;
   }
 
   _tx<T>(fn: () => T) {
@@ -82,7 +84,7 @@ export class StoreBase {
       created_at: ws.created_at,
       project_count: countRow?.count || 0,
       storage_bytes: storageBytes,
-      storage_limit_bytes: eff.isPro || isDemo ? null : FREE_STORAGE_LIMIT_BYTES,
+      storage_limit_bytes: eff.isPro || isDemo ? null : this.freeStorageLimitBytes,
       plan_limit: eff.isPro || isDemo ? null : FREE_PLAN_LIMIT,
       pending_upgrade: pendingUpgrade,
       current_member: member
@@ -105,6 +107,8 @@ export class StoreBase {
     if (!this.uploadsDir || !fs.existsSync(this.uploadsDir)) return 0;
     const files = this.db.prepare<{ image_path: string }>(`
       SELECT DISTINCT image_path FROM (
+        SELECT image_path FROM workspace_uploads WHERE workspace_id = ?
+        UNION
         SELECT v.image_path FROM versions v
         JOIN projects p ON p.id = v.project_id
         WHERE p.workspace_id = ?
@@ -114,7 +118,7 @@ export class StoreBase {
         JOIN projects p ON p.id = v.project_id
         WHERE p.workspace_id = ?
       )
-    `).all(workspaceId, workspaceId);
+    `).all(workspaceId, workspaceId, workspaceId);
 
     let total = 0;
     for (const row of files) {
@@ -128,14 +132,110 @@ export class StoreBase {
     return total;
   }
 
+  _storageQuotaError() {
+    const err: Error & { code?: string; statusCode?: number } = new Error(
+      'Gói Dùng Thử đã đạt trần dung lượng lưu trữ ảnh. Vui lòng nâng cấp Gói Pro để tải thêm.'
+    );
+    err.code = 'PLAN_LIMIT_REACHED';
+    err.statusCode = 402;
+    return err;
+  }
+
   _assertStorageQuota(ws: Pick<Rows.WorkspacesRow, 'id' | 'plan' | 'plan_expires_at'>) {
     const eff = this._effectivePlan(ws);
     if (ws.id === 'ws_default' || eff.isPro) return;
-    if (this._getWorkspaceStorageBytes(ws.id) >= FREE_STORAGE_LIMIT_BYTES) {
-      const err: Error & { code?: string; statusCode?: number } = new Error('Gói Dùng Thử đã đạt trần 100 MB dung lượng lưu trữ ảnh. Vui lòng nâng cấp Gói Pro để tải thêm.');
-      err.code = 'PLAN_LIMIT_REACHED';
-      err.statusCode = 402;
-      throw err;
+    if (this._getWorkspaceStorageBytes(ws.id) >= this.freeStorageLimitBytes) {
+      throw this._storageQuotaError();
+    }
+  }
+
+  prepareUploadQuota(workspaceId: string, contentLengthHeader?: string | string[]) {
+    const FILE_MAX = 25 * 1024 * 1024;
+    const declared = Number(Array.isArray(contentLengthHeader) ? contentLengthHeader[0] : contentLengthHeader || 0);
+    if (Number.isFinite(declared) && declared > FILE_MAX) {
+      throw new Error('File tải lên vượt quá giới hạn 25MB');
+    }
+    const ws = this.db
+      .prepare<Pick<Rows.WorkspacesRow, 'id' | 'plan' | 'plan_expires_at'>>('SELECT id, plan, plan_expires_at FROM workspaces WHERE id = ?')
+      .get(workspaceId);
+    if (!ws) throw new Error('Không tìm thấy xưởng');
+    const eff = this._effectivePlan(ws);
+    if (ws.id === 'ws_default' || eff.isPro) {
+      return { maxBytes: FILE_MAX, quotaError: undefined };
+    }
+    const remaining = this.freeStorageLimitBytes - this._getWorkspaceStorageBytes(ws.id);
+    if (remaining <= 0 || (Number.isFinite(declared) && declared > 0 && declared > remaining)) {
+      throw this._storageQuotaError();
+    }
+    if (remaining < FILE_MAX) {
+      return { maxBytes: remaining, quotaError: () => this._storageQuotaError() };
+    }
+    return { maxBytes: FILE_MAX, quotaError: undefined };
+  }
+
+  recordUpload(workspaceId: string, imagePath: string, sizeBytes: number) {
+    this.db
+      .prepare(`
+        INSERT INTO workspace_uploads (image_path, workspace_id, size_bytes)
+        VALUES (?, ?, ?)
+        ON CONFLICT (image_path) DO UPDATE SET size_bytes = excluded.size_bytes
+      `)
+      .run(imagePath, workspaceId, Math.max(0, Math.round(sizeBytes)));
+  }
+
+  _assertOwnedUploads(workspaceId: string, pages: { imagePath: string }[]) {
+    for (const { imagePath } of pages) {
+      const fname = path.posix.basename(imagePath);
+      if (fname.startsWith('demo-')) {
+        if (workspaceId !== 'ws_default') {
+          throw forbiddenError('Không có quyền sử dụng tệp mẫu của xưởng khác');
+        }
+        continue;
+      }
+      if (this.uploadsDir && !fs.existsSync(path.join(this.uploadsDir, fname))) {
+        throw new Error('Không tìm thấy tệp ảnh mẫu đã tải lên');
+      }
+      const owner = this.db
+        .prepare<{ workspace_id: string }>('SELECT workspace_id FROM workspace_uploads WHERE image_path = ?')
+        .get(imagePath);
+      if (!owner || owner.workspace_id !== workspaceId) {
+        throw forbiddenError('Không có quyền sử dụng tệp mẫu của xưởng khác');
+      }
+      const crossRef = this.db
+        .prepare<{ id: string }>(`
+          SELECT p.id FROM versions v
+          JOIN projects p ON p.id = v.project_id
+          WHERE v.image_path = ? AND p.workspace_id <> ?
+          UNION
+          SELECT p.id FROM version_pages vp
+          JOIN versions v ON v.id = vp.version_id
+          JOIN projects p ON p.id = v.project_id
+          WHERE vp.image_path = ? AND p.workspace_id <> ?
+          LIMIT 1
+        `)
+        .get(imagePath, workspaceId, imagePath, workspaceId);
+      if (crossRef) {
+        throw forbiddenError('Không có quyền sử dụng tệp mẫu của xưởng khác');
+      }
+    }
+  }
+
+  _unlinkUnreferencedFiles(imagePaths: string[]) {
+    if (!this.uploadsDir) return;
+    for (const p of new Set(imagePaths)) {
+      const fname = path.posix.basename(p || '');
+      if (!fname || fname.startsWith('demo-')) continue;
+      const ref = this.db
+        .prepare(`
+          SELECT 1 FROM workspace_uploads WHERE image_path = ?
+          UNION SELECT 1 FROM versions WHERE image_path = ?
+          UNION SELECT 1 FROM version_pages WHERE image_path = ?
+          LIMIT 1
+        `)
+        .get(p, p, p);
+      if (!ref) {
+        fs.rmSync(path.join(this.uploadsDir, fname), { force: true });
+      }
     }
   }
 
