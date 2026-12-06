@@ -1,3 +1,4 @@
+import { checkChallenge, turnstileConfig } from './turnstile.js';
 import {
   EXT_BY_MIME,
   MEDIA_SEC_HEADERS,
@@ -97,11 +98,21 @@ export function createApp({
       const clientIp = getClientIp(req);
       const isHttps = isRequestHttps(req);
 
+      if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+        const origin = req.headers.origin;
+        const expectedOrigin = `${isHttps ? 'https' : 'http'}://${req.headers.host}`;
+        if (req.headers['sec-fetch-site'] === 'cross-site' || (origin !== undefined && origin !== expectedOrigin)) {
+          return sendError(res, 403, 'Yêu cầu phải xuất phát từ trang ChốtMẫu.', 'ORIGIN_DENIED');
+        }
+      }
+
       // --- Health ---
       if (pathname === '/api/health' && method === 'GET') {
         db.prepare('SELECT 1').get();
         return sendJson(res, 200, { ok: true, service: 'chotmau-mvp' });
       }
+
+      if (pathname === '/api/auth/challenge' && method === 'GET') return sendJson(res, 200, { sitekey: turnstileConfig().sitekey });
 
       // --- Auth Routes ---
       if (pathname === '/api/auth/me' && method === 'GET') {
@@ -112,6 +123,7 @@ export function createApp({
       if (pathname === '/api/auth/register' && method === 'POST') {
         if (!authLimiter(`reg:${clientIp}`)) return sendError(res, 429, 'Thao tác quá nhanh, vui lòng thử lại sau ít phút');
         const body = await readJsonBody(req);
+        await checkChallenge(body, 'register');
         const { workspace, sessionToken } = store.registerWorkspace(body);
         if (!workspace) throw new Error('Không tìm thấy xưởng');
         store.sendTelegramNotification(
@@ -123,11 +135,13 @@ export function createApp({
       if (pathname === '/api/auth/login' && method === 'POST') {
         if (!authLimiter(`login:${clientIp}`)) return sendError(res, 429, 'Thử đăng nhập quá nhiều lần, vui lòng đợi ít phút');
         const body = await readJsonBody(req);
+        await checkChallenge(body, 'login');
         const { workspace, sessionToken } = store.loginWorkspace(body);
         return sendJson(res, 200, { workspace }, { 'Set-Cookie': buildSessionCookie(sessionToken, 7 * 24 * 3600, isHttps) });
       }
 
       if (pathname === '/api/auth/demo' && method === 'POST') {
+        if (!authLimiter(`demo:${clientIp}`)) return sendError(res, 429, 'Vui lòng thử lại sau ít phút.');
         const { workspace, sessionToken } = store.loginDemo();
         return sendJson(res, 200, { workspace }, { 'Set-Cookie': buildSessionCookie(sessionToken, 7 * 24 * 3600, isHttps) });
       }
@@ -517,7 +531,12 @@ export function createApp({
       if (isStaticRead) {
         const target = safeResolve(publicDir, pathname.slice(1));
         if (target && fs.existsSync(target) && fs.statSync(target).isFile()) {
-          return serveFile(res, target, { 'X-Content-Type-Options': 'nosniff' }, method);
+          const headers: http.OutgoingHttpHeaders = path.extname(target) === '.html'
+            ? htmlHeaders : { 'X-Content-Type-Options': 'nosniff' };
+          if (/^\/dist\/shared-[A-Za-z0-9_-]{8}\.js$/.test(pathname)) {
+            headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+          }
+          return serveFile(res, target, headers, method);
         }
       }
 

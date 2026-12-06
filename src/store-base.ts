@@ -39,7 +39,7 @@ export class StoreBase {
     if ((ws.plan || 'free') !== 'pro') return { plan: 'free', isPro: false, expired: false, daysRemaining: null };
     if (!ws.plan_expires_at) return { plan: 'pro', isPro: true, expired: false, daysRemaining: null };
     const expMs = Date.parse(ws.plan_expires_at);
-    if (!Number.isFinite(expMs)) return { plan: 'pro', isPro: true, expired: false, daysRemaining: null };
+    if (!Number.isFinite(expMs)) return { plan: 'free', isPro: false, expired: true, daysRemaining: 0 };
     const diff = expMs - Date.now();
     if (diff <= 0) return { plan: 'free', isPro: false, expired: true, daysRemaining: 0 };
     return {

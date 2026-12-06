@@ -8,6 +8,10 @@ import {
   MAX_ACTIVE_MEMBERS, nowIso, uid, slugify, normalizePhone, forbiddenError,
 } from './store-helpers.js';
 
+function sessionDigest(token: string) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
 interface WorkspaceUpdate {
   name?: unknown;
   phone?: unknown;
@@ -25,7 +29,7 @@ export class WorkspaceStore extends AdministrationStore {
     const expires = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
     this.db
       .prepare('INSERT INTO sessions (token, workspace_id, member_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
-      .run(token, workspaceId, memberId, created, expires);
+      .run(sessionDigest(token), workspaceId, memberId, created, expires);
     return token;
   }
 
@@ -187,7 +191,7 @@ export class WorkspaceStore extends AdministrationStore {
     if (!token) return null;
     const session = this.db
       .prepare<Rows.SessionsRow>('SELECT * FROM sessions WHERE token = ? AND expires_at > ?')
-      .get(token, nowIso());
+      .get(sessionDigest(token), nowIso());
     if (!session) return null;
 
     const ws = this.db.prepare<Rows.WorkspacesRow>('SELECT * FROM workspaces WHERE id = ?').get(session.workspace_id);
@@ -205,7 +209,7 @@ export class WorkspaceStore extends AdministrationStore {
 
   logoutSession(token: string) {
     if (!token) return;
-    this.db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    this.db.prepare('DELETE FROM sessions WHERE token = ?').run(sessionDigest(token));
   }
 
   changePassword(workspace: Workspace, currentToken: string, { currentPassword, newPassword }: { currentPassword?: unknown; newPassword?: unknown }) {
@@ -405,27 +409,29 @@ export class WorkspaceStore extends AdministrationStore {
     const cleanNote = String(note || '').trim();
     const ts = nowIso();
 
-    const existingPending = this.db
-      .prepare<{ id: string }>("SELECT id FROM upgrade_requests WHERE workspace_id = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1")
-      .get(workspace.id);
+    this._tx(() => {
+      const existingPending = this.db
+        .prepare<{ id: string }>("SELECT id FROM upgrade_requests WHERE workspace_id = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1")
+        .get(workspace.id);
 
-    if (existingPending) {
-      this.db
-        .prepare(`
-          UPDATE upgrade_requests
-          SET term = ?, amount = ?, transfer_code = ?, contact_phone = ?, note = ?, updated_at = ?
-          WHERE id = ?
-        `)
-        .run(cleanTerm, amount, transferCode, cleanPhone, cleanNote, ts, existingPending.id);
-    } else {
-      const reqId = uid('upg_');
-      this.db
-        .prepare(`
-          INSERT INTO upgrade_requests (id, workspace_id, plan, term, amount, transfer_code, contact_phone, note, status, created_at, updated_at)
-          VALUES (?, ?, 'pro', ?, ?, ?, ?, ?, 'pending', ?, ?)
-        `)
-        .run(reqId, workspace.id, cleanTerm, amount, transferCode, cleanPhone, cleanNote, ts, ts);
-    }
+      if (existingPending) {
+        this.db
+          .prepare(`
+            UPDATE upgrade_requests
+            SET term = ?, amount = ?, transfer_code = ?, contact_phone = ?, note = ?, updated_at = ?
+            WHERE id = ?
+          `)
+          .run(cleanTerm, amount, transferCode, cleanPhone, cleanNote, ts, existingPending.id);
+      } else {
+        const reqId = uid('upg_');
+        this.db
+          .prepare(`
+            INSERT INTO upgrade_requests (id, workspace_id, plan, term, amount, transfer_code, contact_phone, note, status, created_at, updated_at)
+            VALUES (?, ?, 'pro', ?, ?, ?, ?, ?, 'pending', ?, ?)
+          `)
+          .run(reqId, workspace.id, cleanTerm, amount, transferCode, cleanPhone, cleanNote, ts, ts);
+      }
+    });
 
     const updated = this.db.prepare<Rows.WorkspacesRow>('SELECT * FROM workspaces WHERE id = ?').get(workspace.id);
     return {

@@ -30,6 +30,11 @@ export function openPostgres() {
     if (!client.querySync<{ existing: string | null }>("SELECT to_regclass('public.workspaces') AS existing")[0].existing) {
       client.querySync(schema);
     }
+    // Older releases stored the 48-character cookie itself. Convert those rows
+    // under the startup lock so existing cookies survive the upgrade.
+    client.querySync(`UPDATE sessions
+      SET token = encode(sha256(convert_to(token, 'UTF8')), 'hex')
+      WHERE token ~ '^[0-9a-f]{48}$'`);
     client.querySync('COMMIT');
   } catch (error) {
     client.end();

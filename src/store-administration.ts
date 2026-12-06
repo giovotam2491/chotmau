@@ -320,6 +320,9 @@ export class AdministrationStore extends StoreBase {
       const pendingReq = this.db
         .prepare<Rows.UpgradeRequestsRow>("SELECT * FROM upgrade_requests WHERE workspace_id = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1")
         .get(workspaceId);
+      if (action !== 'activate_pro' && action !== 'set_free') {
+        throw Object.assign(new Error('Thao tác điều chỉnh gói không hợp lệ.'), { statusCode: 400 });
+      }
       const reference = String(bankReference ?? '').trim().toUpperCase();
       if (action !== 'set_free' && (typeof bankReference !== 'string' || !reference || reference.length > 100)) {
         throw new Error('Nhập mã giao dịch ngân hàng, tối đa 100 ký tự.');
@@ -339,7 +342,11 @@ export class AdministrationStore extends StoreBase {
           VALUES (?, ?, 'set_free', 0, 0, '', ?, ?, ?)
         `).run(uid('tx_'), workspaceId, String(note || 'Hạ về gói Free').trim(), actor, ts);
       } else {
-        const cleanDays = Math.max(0, Math.round(Number(days ?? 30)));
+        if ((typeof days !== 'number' && typeof days !== 'string') || String(days).trim() === ''
+            || !Number.isSafeInteger(Number(days)) || Number(days) < 0) {
+          throw Object.assign(new Error('Số ngày sử dụng phải là số nguyên không âm.'), { statusCode: 400 });
+        }
+        const cleanDays = Number(days);
         const resolvedTerm = term
           || (cleanDays >= 360 ? '1y' : cleanDays >= 170 ? '6m' : '1m');
         const defaultAmt = resolvedTerm === '1y'

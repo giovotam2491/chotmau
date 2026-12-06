@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { ResponseFields } from './response-fields.js';
+import { openPostgres } from '../src/postgres/database.js';
 import { createApp } from '../src/server.js';
 import { runBackupSnapshot, restoreBackupSnapshot } from '../src/backup.js';
 import { createSentryReporter } from '../src/sentry.js';
@@ -981,6 +982,13 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(expiredBlocked.status, 402);
 
+    db.prepare('UPDATE workspaces SET plan_expires_at = ? WHERE id = ?').run('invalid-expiry', studioBId);
+    const invalidExpiry = await reqJson(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Kiểm tra hạn gói', clientName: 'Khách', imagePath }),
+    }, cookieB);
+    assert.equal(invalidExpiry.status, 402);
+
     // 16. Ops & Finance upgrade: staff price masking, accountant role, completed status, billing ledger, backup & suspension
     const staffList = await reqJson<'projects'>(baseUrl, '/api/projects', {}, staffNewCookie);
     assert.equal(staffList.status, 200);
@@ -1080,6 +1088,8 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     const approvePayment = (body: object) => reqJson(baseUrl, `/api/admin/workspaces/${studioBId}/subscription`,
       { method: 'POST', body: JSON.stringify(body) }, adminCookie);
     assert.equal((await approvePayment({ ...approval, amount: request.amount + 1 })).status, 409);
+    assert.equal((await approvePayment({ ...approval, action: 'unknown' })).status, 400);
+    assert.equal((await approvePayment({ ...approval, days: -1 })).status, 400);
     const attempts = await Promise.all([approvePayment(approval), approvePayment(approval)]);
     assert.deepEqual(attempts.map(result => result.status).sort(), [200, 409]);
     assert.equal((await approvePayment({ ...approval, bankReference: 'TEST-BANK-002' })).status, 409);
@@ -1330,6 +1340,45 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
     assert.equal(disabledSentry.enabled, false);
     const badDsnSentry = createSentryReporter('not-a-valid-dsn');
     assert.equal(badDsnSentry.enabled, false);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('API checks browser origin before changing state', async () => {
+  const app = await startTestServer();
+  try {
+    const logout = (headers: Record<string, string>) => fetch(app.baseUrl + '/api/auth/logout', { method: 'POST', headers });
+    assert.equal((await logout({ Origin: 'https://external.invalid' })).status, 403);
+    assert.equal((await logout({ Origin: 'null' })).status, 403);
+    assert.equal((await logout({ 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+    assert.equal((await logout({ Origin: app.baseUrl })).status, 200);
+  } finally {
+    await app.cleanup();
+  }
+});
+
+test('workspace cookies remain valid across the digest migration and expire on the server', async () => {
+  const { baseUrl, db, cleanup } = await startTestServer();
+  try {
+    const login = await reqJson(baseUrl, '/api/auth/demo', { method: 'POST' });
+    const cookie = login.setCookie.split(';')[0];
+    const token = cookie.slice('chotmau_sid='.length);
+    const digest = crypto.createHash('sha256').update(token).digest('hex');
+    const stored = () => db.prepare<{ token: string }>('SELECT token FROM sessions').get()?.token;
+    const access = (credential: string) => reqJson(baseUrl, '/api/projects', {}, credential);
+    assert.equal(stored(), digest);
+    assert.equal((await access('chotmau_sid=' + digest)).status, 401);
+
+    db.prepare('UPDATE sessions SET token=? WHERE token=?').run(token, digest);
+    openPostgres().close();
+    openPostgres().close();
+    assert.equal(stored(), digest);
+    assert.equal((await access(cookie)).status, 200);
+    db.prepare('UPDATE sessions SET expires_at=? WHERE token=?').run('2000-01-01T00:00:00.000Z', digest);
+    assert.equal((await access(cookie)).status, 401);
+    await reqJson(baseUrl, '/api/auth/logout', { method: 'POST' }, cookie);
+    assert.equal(stored(), undefined);
   } finally {
     await cleanup();
   }

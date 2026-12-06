@@ -1,3 +1,4 @@
+import { checkChallenge } from './turnstile.js';
 import {
   sendJson,
   sendError,
@@ -44,6 +45,7 @@ export function createAdminRoutes({ db, store, authLimiter, dataDir, resolvedAdm
     if (['/api/admin/setup', '/api/admin/enroll', '/api/admin/login'].includes(pathname) && method === 'POST') {
       if (!authLimiter(`admin:${clientIp}`)) return sendError(res, 429, 'Vui lòng đợi ít phút rồi thử lại.');
       const body = await readJsonBody(req);
+      await checkChallenge(body, 'admin_' + pathname.split('/').pop());
       if (pathname.endsWith('/setup')) {
         if (!verifySecretConstantTime(String(body.key || '').trim(), resolvedAdminKey)) return sendError(res, 403, 'Khóa thiết lập chưa đúng.');
         return sendJson(res, 200, adminAuth.begin());

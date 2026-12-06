@@ -201,7 +201,7 @@ export class ChotMauStore extends WorkspaceStore {
           name: wsRaw.name,
           phone: wsRaw.phone,
           tagline: wsRaw.tagline,
-          plan: wsRaw.plan || 'free',
+          plan: this._effectivePlan(wsRaw).plan,
           bank_bin: wsRaw.bank_bin || '',
           bank_account: wsRaw.bank_account || '',
           bank_owner: wsRaw.bank_owner || '',
