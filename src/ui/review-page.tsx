@@ -1,5 +1,6 @@
+import { proofWatermark } from './review-model';
 import type { ReviewProject, LockedProject, DesignVersion, DraftPin, ReviewPin } from './review-model';
-import {openModal} from '../studio/dialogs.tsx';
+import { openModal, useActiveDialog } from '../studio/dialogs.tsx';
 import { ThemeToggle } from './interactions.tsx';
 import React, { useEffect, useState } from 'react';
 import {
@@ -10,6 +11,7 @@ import {
   statusMeta,
 } from './common.ts';
 import { icon, renderEmpty, renderSpecTable, renderPrintNotes } from './proof.tsx';
+import { ReviewPreview } from './review-preview.tsx';
 import { Artwork } from './review-artwork.tsx';
 import { Certificate, Deposit } from './review-payment.tsx';
 import { ReviewDialogs } from './review-dialogs.tsx';
@@ -21,8 +23,10 @@ const shareUrl = '/api/share/' + encodeURIComponent(shareToken);
 
 function Header({ project }: {project: ReviewProject | LockedProject | null}) {
   const ws = project?.workspace;
-  const words = (ws?.name || 'ChốtMẫu').trim().split(/\s+/);
-  const initials = words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0].slice(0, 2);
+  const rawWords = (ws?.name || 'ChốtMẫu').trim().split(/\s+/);
+  const coreWords = rawWords.filter(w => !/^(xưởng|in|ấn|quảng|cáo|công|ty|tnhh|mtv|cp|và|&|-|•)$/i.test(w));
+  const pick = coreWords.length >= 2 ? coreWords : rawWords;
+  const initials = pick.length > 1 ? pick[0][0] + pick[pick.length - 1][0] : pick[0].slice(0, 2);
   const meta = project?.lockedByPin
     ? { cls: 'badge-locked', label: 'Yêu cầu mã PIN' }
     : project
@@ -30,12 +34,6 @@ function Header({ project }: {project: ReviewProject | LockedProject | null}) {
       : { cls: 'badge-pending', label: 'Đang tải...' };
   return (
     <header className="topbar">
-      <div className="cmyk-bar" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
       <div className="topbar-inner">
         <div className="brand">
           <div className="brand-badge" id="rev-ws-badge" aria-hidden="true">
@@ -99,12 +97,6 @@ function PinGate({ project, loadProject }: {project: LockedProject; loadProject:
   }
   return (
     <div className="panel panel-narrow panel-ticket">
-      <div className="cmyk-bar" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
       <div className="panel-header">
         <span className="panel-title">{icon('shield')} Phiếu Duyệt Mẫu Bảo Mật</span>
       </div>
@@ -120,7 +112,7 @@ function PinGate({ project, loadProject }: {project: LockedProject; loadProject:
           <label htmlFor="unlock-pin-input">Mã PIN 4 số *</label>
           <input
             className="input mono"
-            id="unlock-pin-input" name="pin"
+            id="unlock-pin-input" name="pin" aria-invalid={!!error} aria-describedby={error ? "unlock-pin-error" : undefined}
             maxLength={4}
             inputMode="numeric"
             pattern="[0-9]{4}"
@@ -136,7 +128,7 @@ function PinGate({ project, loadProject }: {project: LockedProject; loadProject:
             {error}
           </div>
         )}
-        <button type="submit" className="btn btn-primary btn-block" id="btn-submit-unlock" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" aria-busy={busy} id="btn-submit-unlock" disabled={busy}>
           {busy ? 'Đang kiểm tra mã PIN...' : <>{icon('lock')} Mở xem phiếu duyệt mẫu</>}
         </button>
       </form>
@@ -208,17 +200,17 @@ function Steps({ project }: {project: ReviewProject}) {
   return (
     <div className="stepper no-print" aria-label="Các bước duyệt mẫu">
       <span className="step-node done">
-        <span className="step-node-dot">1</span>Xem &amp; Chạm góp ý
+        <span className="step-node-dot">1</span>Xem mẫu
       </span>
       <span className="step-line done" />
       <span className="step-node done">
-        <span className="step-node-dot">2</span>Kiểm lỗi &amp; Ký chốt
+        <span className="step-node-dot">2</span>Ký chốt
       </span>
       {project.deposit_amount > 0 && (
         <>
           <span className={'step-line ' + (confirmed ? 'done' : '')} />
           <span className={'step-node ' + (confirmed ? 'done' : 'current')}>
-            <span className="step-node-dot">3</span>Quét VietQR cọc
+            <span className="step-node-dot">3</span>Đặt cọc VietQR
           </span>
         </>
       )}
@@ -226,7 +218,7 @@ function Steps({ project }: {project: ReviewProject}) {
   );
 }
 
-function Ticket({ project, setProject, loadProject }: {project: ReviewProject; setProject: (project: ReviewProject) => void; loadProject: () => Promise<void>}) {
+function Ticket({ project, setProject }: {project: ReviewProject; setProject: (project: ReviewProject) => void}) {
   const versions = project.versions || [];
   const latest = versions.at(-1);
   const [versionId, setVersionId] = useState<string | null>(null);
@@ -237,6 +229,8 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
   const [visited, setVisited] = useState(() => new Set(page?.id ? [page.id] : []));
   const [highlight, setHighlight] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftPin | null>(null);
+  const activeDialog = useActiveDialog();
+  const [placing, setPlacing] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [showPins, setPins] = useState(true);
   const activeVisited = new Set(visited);
@@ -246,15 +240,9 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
   const approved = ['approved', 'completed'].includes(project.status);
   const closed = approved || project.status === 'cancelled';
   const canApprove = !closed && isLatest && !version?.is_locked;
-  const approvalLabel = next ? 'Xem mặt còn lại' : 'Kiểm tra và ký Bản ' + version?.version_number;
+  const approvalLabel = next ? `Xem ${next.label} (${pages.indexOf(next) + 1}/${pages.length})` : 'Kiểm tra và ký Bản ' + version?.version_number;
   const ws = project.workspace || {};
-  const watermark =
-    project.watermark_enabled &&
-    (project.deposit_amount > 0
-      ? project.deposit_status !== 'confirmed' && project.status !== 'completed'
-      : !approved)
-      ? 'MẪU DUYỆT — ' + (ws?.name || 'CHỐTMẪU')
-      : '';
+  const watermark = proofWatermark(project, ws?.name);
   const anns = version?.annotations || [];
   const visible = pages.length > 1 && page ? anns.filter((a) => !a.page_id || a.page_id === page.id) : anns;
   const selected = visible.find((a) => a.id === highlight);
@@ -263,8 +251,13 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
     versionId: version?.id,
     pageId: page?.id,
     draftPin: draft,
-    clearDraft: () => setDraft(null),
-    loadProject,
+    onPinSaved(pin) {
+      setProject({...project, status: 'changes_requested', versions: versions.map(v => v.id === version?.id
+        ? {...v, annotations: [...v.annotations, {...pin, replies: []}]} : v)});
+      setDraft(null);
+      setHighlight(pin.id);
+      setPins(true);
+    },
     setProject,
   });
   useEffect(() => {
@@ -284,6 +277,7 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
           0,
           pages.findIndex((p) => p.id === page?.id),
         );
+    setPlacing(false);
     setVersionId(v.id);
     choosePage(v.pages?.[idx]?.id || v.pages?.[0]?.id);
   }
@@ -294,10 +288,13 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
       $('review-artwork-stage')?.scrollIntoView({ block: 'start' });
       return;
     }
+    setPlacing(false);
     forms.resetErrors();
     openModal('modal-approve');
   }
   function startPin(coords: DraftPin) {
+    setPlacing(false);
+    forms.resetErrors();
     setDraft(coords);
     setPins(true);
     openModal('modal-add-pin');
@@ -360,7 +357,7 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
       <div className="review-layout no-print">
         <section className="panel" aria-label="Bản vẽ duyệt mẫu">
           <div className="panel-body">
-            {closed ? (
+            {closed && (
               <div
                 className={'callout no-print text-sm ' + (approved ? 'callout-success' : 'callout-danger')}
               >
@@ -368,7 +365,8 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
                   ? 'Mẫu này đã được chốt duyệt để xưởng đưa vào sản xuất đúng theo mẫu.'
                   : 'Đơn hàng này đã bị hủy.'}
               </div>
-            ) : (
+            )}
+            {
               !isLatest &&
               latest && (
                 <div className="callout callout-warn no-print row-between text-sm">
@@ -382,8 +380,19 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
                   </button>
                 </div>
               )
-            )}
+            }
             <div id="review-artwork-stage">
+              {page && version && <div id="proof-context" className="proof-context">
+                <div className="proof-context-info">
+                  <strong className="proof-context-title">{project.title}</strong>
+                  <span>Bản {version.version_number} · {page.label} ({pages.indexOf(page) + 1}/{pages.length})</span>
+                </div>
+                {['prj_demo1','prj_demo2'].includes(project.id) && <ReviewPreview key={page.id} page={page} tea={project.id === 'prj_demo2'} watermark={watermark} />}
+              </div>}
+              {placing && canApprove && <div id="pin-placement-hint" className="callout callout-info row-between">
+                <strong role="status">Chạm vào chỗ cần sửa</strong>
+                <button type="button" className="btn btn-sm" onClick={() => setPlacing(false)}>Hủy</button>
+              </div>}
               <Artwork
                 version={version}
                 activePageId={page?.id}
@@ -395,7 +404,7 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
                 onTogglePins={() => setPins(!showPins)}
                 watermarkText={watermark}
                 highlightedPinId={highlight}
-                draftPin={draft}
+                draftPin={activeDialog === 'modal-add-pin' ? draft : null}
                 onSelectPin={(id) => {
                   setPins(true);
                   setHighlight(id);
@@ -404,7 +413,7 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
                 onClickStage={canApprove ? startPin : null}
               />
             </div>
-            {!closed && isLatest && (
+            {canApprove && !placing && (
               <div className="canvas-hint no-print">
                 <span>Chạm vào ảnh để ghim chỗ cần sửa.</span>
               </div>
@@ -492,11 +501,11 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
           id="mobile-btn-comment"
           style={{ flex: 1 }}
           onClick={() => {
-            $('review-artwork-stage')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            showToast('Chạm trực tiếp vào vị trí trên ảnh để ghi chú chỗ cần sửa');
+            setPlacing(true);
+            $('review-artwork-stage')?.scrollIntoView({ block: 'start' });
           }}
         >
-          Chạm ảnh để sửa
+          Góp ý trên ảnh
         </button>
         <button
           type="button"
@@ -508,7 +517,7 @@ function Ticket({ project, setProject, loadProject }: {project: ReviewProject; s
           {approvalLabel}
         </button>
       </div>
-      <ReviewDialogs {...forms} versionNumber={version?.version_number} openPins={anns.filter(a => a.status !== 'resolved').length} clientName={localStorage.getItem('chotmau_client_name') || project.client_name || ''} clientPhone={project.client_phone || ''} />
+      <ReviewDialogs {...forms} projectTitle={project.title} pageCount={pages.length} versionNumber={version?.version_number} openPins={anns.filter(a => a.status !== 'resolved').length} clientName={localStorage.getItem('chotmau_client_name') || project.client_name || ''} clientPhone={project.client_phone || ''} />
     </>
   );
 }
@@ -562,7 +571,7 @@ export function ReviewPage() {
         ) : project.lockedByPin ? (
           <PinGate project={project} loadProject={loadProject} />
         ) : (
-          <Ticket project={project} setProject={setProject} loadProject={loadProject} />
+          <Ticket project={project} setProject={setProject} />
         )}
       </main>
       <footer className="viral-footer no-print">

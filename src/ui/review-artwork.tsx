@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 export function Artwork({
   version,
   activePageId,
+  previewControl,
   visitedPageIds,
   onSelectPage,
   zoom = 1,
@@ -18,6 +19,7 @@ export function Artwork({
 }: {
   version?: DesignVersion;
   activePageId?: string;
+  previewControl?: React.ReactNode;
   visitedPageIds?: ReadonlySet<string>;
   onSelectPage?: (id: string) => void;
   zoom?: number;
@@ -83,6 +85,7 @@ export function Artwork({
             {watermarkText && ' | Có lớp chữ đóng dấu bảo vệ'}
           </span>
           <div className="artwork-tools-group">
+            {previewControl}
             {pins.length > 0 && (
               <button
                 type="button"

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1300" viewBox="0 0 900 1300">
+  <title>Trà sen Hồ Tây · 100 g</title>
+  <rect width="900" height="1300" fill="#24483d"/>
+  <rect x="24" y="24" width="852" height="1252" rx="18" fill="none" stroke="#d6c09a" stroke-width="3"/>
+  <rect x="37" y="37" width="826" height="1226" rx="12" fill="none" stroke="#a99c77"/>
+  <g text-anchor="middle" fill="#f5e9cf">
+    <text x="450" y="153" font-family="sans-serif" font-size="29" letter-spacing="7">HÀ NỘI</text>
+    <text x="450" y="337" font-family="Georgia, serif" font-size="133">Trà sen</text>
+    <text x="450" y="453" font-family="Georgia, serif" font-size="107" font-style="italic">Hồ Tây</text>
+  </g>
+  <g fill="none" stroke="#debf95" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M449 848C363 791 365 686 444 585C526 694 534 785 449 848Z"/>
+    <path d="M447 846C352 831 289 747 295 641C336 655 377 683 400 720M452 847C548 832 603 758 608 648C560 663 523 690 500 720"/>
+    <path d="M448 849C309 849 236 783 206 711C250 708 292 719 315 735M450 849C585 847 664 785 700 709C649 708 615 720 588 735"/>
+    <path d="M449 848C365 872 262 848 206 790C238 782 262 786 288 791M449 848C534 873 632 846 691 790C661 782 638 786 611 791"/>
+    <path d="M449 848C434 900 448 949 425 995M451 848Q466 901 444 959"/>
+    <path stroke-width="2" d="M449 824Q468 745 444 623M429 818Q389 750 389 701M472 817Q521 749 528 706M396 824Q334 783 313 740M499 824Q568 788 586 739"/>
+  </g>
+  <g fill="none" stroke="#809582" stroke-width="2">
+    <path d="M153 958Q251 922 335 954T509 957T741 951M114 978Q203 949 303 973M534 977Q612 948 758 973M224 998Q285 983 356 1001M515 998Q586 987 657 998"/>
+  </g>
+  <g fill="#f5e9cf" text-anchor="middle">
+    <text x="450" y="1102" font-family="sans-serif" font-size="30" letter-spacing="4">TRÀ ƯỚP HOA SEN</text>
+    <path d="M381 1142H519" fill="none" stroke="#d6c09a" stroke-width="2"/>
+    <text x="450" y="1213" font-family="Georgia, serif" font-size="50">100 g</text>
+  </g>
+</svg>

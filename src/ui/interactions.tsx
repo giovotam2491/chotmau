@@ -51,7 +51,7 @@ export function ThemeToggle() {
 export function SegmentedTabs({ children, ...props }: React.ComponentProps<'div'>) {
   const container = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLSpanElement>(null);
-  const previous = useRef(0);
+  const initialized = useRef(false);
   function measure(animate: boolean) {
     const list = container.current;
     if (!list || !thumb.current) return;
@@ -60,19 +60,12 @@ export function SegmentedTabs({ children, ...props }: React.ComponentProps<'div'
     const active = buttons[index];
     if (!active?.offsetWidth) return;
     const style = thumb.current.style;
-    const forward = index >= previous.current;
-    previous.current = index;
-    const immediate = !animate || reducedMotion();
+    const immediate = !initialized.current || !animate || reducedMotion();
+    initialized.current = true;
     style.transition = immediate ? 'none' : '';
-    style.setProperty('--tl', forward ? '.56s' : '.34s');
-    style.setProperty('--tr', forward ? '.34s' : '.56s');
-    style.setProperty('--l', active.offsetLeft + 'px');
-    style.setProperty('--t', active.offsetTop + 'px');
-    style.setProperty('--h', active.offsetHeight + 'px');
-    style.setProperty('--r', Math.max(3, list.clientWidth - active.offsetLeft - active.offsetWidth) + 'px');
-    const overflow = list.scrollWidth > list.clientWidth + 2;
-    style.right = overflow ? 'auto' : '';
-    style.width = overflow ? active.offsetWidth + 'px' : '';
+    style.width = active.offsetWidth + 'px';
+    style.height = active.offsetHeight + 'px';
+    style.transform = 'translate(' + active.offsetLeft + 'px,' + active.offsetTop + 'px)';
     if (immediate) {
       void thumb.current.offsetWidth;
       style.transition = '';

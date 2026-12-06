@@ -1,3 +1,4 @@
+import { Challenge } from './turnstile';
 import { ThemeToggle, SegmentedTabs, animateDelete } from './interactions.tsx';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -7,16 +8,6 @@ import { Billing, Workspaces } from './admin-billing';
 import { AdminSettings } from './admin-settings';
 
 type Auth = 'loading' | 'setup' | 'login' | 'enroll' | 'recovery' | 'dashboard';
-function Stripe() {
-  return (
-    <div className="cmyk-bar" aria-hidden="true">
-      <i />
-      <i />
-      <i />
-      <i />
-    </div>
-  );
-}
 
 function Header({
   authenticated,
@@ -33,7 +24,6 @@ function Header({
         Bỏ qua điều hướng
       </a>
       <header className="topbar">
-        <Stripe />
         <div className="topbar-inner">
           <div className="brand">
             <div className="brand-badge" aria-hidden="true">
@@ -78,6 +68,7 @@ function Login({
   setStage: (stage: Auth) => void;
   check: () => Promise<void>;
 }) {
+  const [round, setRound] = useState(0);
   const [enrollment, setEnrollment] = useState<{ token: string; secret: string } | null>(null);
   const [codes, setCodes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -112,12 +103,12 @@ function Login({
     } catch (e) {
       showToast(message(e), 'error');
     } finally {
+      setRound(n => n + 1);
       setBusy(false);
     }
   }
   return (
     <div id="admin-login-box" className="panel panel-narrow panel-ticket">
-      <Stripe />
       <div className="panel-header">
         <span className="panel-title">Đăng Nhập Quản Trị Công Ty</span>
       </div>
@@ -128,6 +119,7 @@ function Login({
             Khóa thiết lập
             <input className="input" name="key" type="password" autoComplete="off" required />
           </label>
+          <Challenge key={round} action="admin_setup" />
           <button className="btn btn-primary" disabled={busy}>
             Bắt đầu thiết lập
           </button>
@@ -171,6 +163,7 @@ function Login({
           <p className="text-xs text-muted">
             Dùng mã 6 số từ ứng dụng xác thực. Nếu mất thiết bị, bạn có thể nhập một mã dự phòng.
           </p>
+          <Challenge key={round} action={enrollment ? 'admin_enroll' : 'admin_login'} />
           <button className="btn btn-primary" id="btn-admin-login" disabled={busy}>
             {enrollment ? 'Tạo tài khoản quản trị' : 'Đăng nhập'}
           </button>

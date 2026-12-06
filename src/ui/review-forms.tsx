@@ -1,4 +1,4 @@
-import type { DraftPin, ReviewProject } from './review-model';
+import type { DraftPin, ReviewPin, ReviewProject } from './review-model';
 import { useRef, useState } from 'react';
 import { apiFetch, showToast } from './common.ts';
 import { closeModal } from '../studio/dialogs.tsx';
@@ -8,16 +8,16 @@ export function useReviewForms({
   versionId,
   pageId,
   draftPin,
-  clearDraft,
-  loadProject,
+  onPinSaved,
   setProject,
 }: {
   shareToken: string; versionId?: string; pageId?: string; draftPin: DraftPin | null;
-  clearDraft: () => void; loadProject: () => Promise<void>; setProject: (project: ReviewProject) => void;
+  onPinSaved: (pin: Omit<ReviewPin, "replies">) => void; setProject: (project: ReviewProject) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stroke = useRef<{last: [number, number] | null; length: number}>({ last: null, length: 0 });
   const [error, setError] = useState('');
+  const [pinError, setPinError] = useState('');
   const [busy, setBusy] = useState('');
   const submitting = useRef(false);
   function clearSignature() {
@@ -73,20 +73,20 @@ export function useReviewForms({
     if (submitting.current) return;
     submitting.current = true;
     setBusy(modal);
+    setPinError('');
     try {
-      const result = await apiFetch<{project?: ReviewProject}>('/api/share/' + encodeURIComponent(shareToken) + '/' + path, {
+      const result = await apiFetch<{project?: ReviewProject; annotation?: Omit<ReviewPin, 'replies'>}>('/api/share/' + encodeURIComponent(shareToken) + '/' + path, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
+      if (result.annotation) onPinSaved(result.annotation);
       if (result.project) setProject(result.project);
       closeModal(modal);
       showToast(success, 'success');
-      if (path === 'annotations') {
-        clearDraft();
-        await loadProject();
-      }
+
     } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err), 'error');
+      if (path === 'annotations') setPinError('Chưa xác nhận được việc gửi góp ý. Nội dung vẫn ở đây để bạn thử gửi lại.');
+      else showToast(err instanceof Error ? err.message : String(err), 'error');
     } finally {
       submitting.current = false;
       setBusy('');
@@ -165,6 +165,7 @@ export function useReviewForms({
     signatureProps,
     error,
     busy,
-    resetErrors: () => setError(''),
+    pinError,
+    resetErrors: () => {setError(''); setPinError('');},
   };
 }

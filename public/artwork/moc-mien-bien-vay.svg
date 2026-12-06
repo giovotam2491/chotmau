@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <title>Tiệm hoa Mộc Miên — biển vẫy tròn</title>
+  <defs>
+    <g id="petal">
+      <path fill="#b44131" d="M-6 -11C-29 -26 -51 -56 -45 -80C-39 -105 -10 -108 10 -97C27 -86 34 -67 24 -45C18 -30 9 -19 -6 -11Z"/>
+      <path fill="none" stroke="#812f28" stroke-width="2.4" stroke-linecap="round" d="M-4 -22Q-8 -51 -26 -76M2 -30Q10 -55 6 -71"/>
+    </g>
+    <g id="blossom">
+      <use href="#petal"/>
+      <use href="#petal" transform="rotate(72)"/>
+      <use href="#petal" transform="rotate(144)"/>
+      <use href="#petal" transform="rotate(216)"/>
+      <use href="#petal" transform="rotate(288)"/>
+      <circle r="14" fill="#3e3923"/>
+      <g fill="#f3c682">
+        <circle cx="-3" cy="-13" r="3.6"/><circle cx="7" cy="-8" r="3.5"/>
+        <circle cx="-9" cy="-4" r="3.5"/><circle cx="0" cy="3" r="3.6"/>
+        <circle cx="10" cy="6" r="3.4"/><circle cx="-6" cy="10" r="3.5"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="800" height="800" fill="#e8e3d7"/>
+  <circle cx="400" cy="400" r="359" fill="#244b3a"/>
+  <circle cx="400" cy="400" r="350" fill="#fcf3e2"/>
+  <circle cx="400" cy="400" r="332" fill="none" stroke="#64745a" stroke-width="2"/>
+  <use href="#blossom" transform="translate(400 269) rotate(-12) scale(1.23)"/>
+  <g fill="#204737" text-anchor="middle">
+    <text x="402" y="452" font-family="sans-serif" font-size="30" letter-spacing="8">TIỆM HOA</text>
+    <text x="400" y="551" font-family="Georgia, serif" font-size="88">Mộc Miên</text>
+    <path d="M332 601H468" fill="none" stroke="#64745a" stroke-width="2"/>
+  </g>
+</svg>

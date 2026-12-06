@@ -1,3 +1,5 @@
+import { proofWatermark } from '../ui/review-model';
+import { ReviewPreview } from '../ui/review-preview.tsx';
 import type { DraftPin, ReviewProject } from '../ui/review-model';
 import type { BillingConfig, Member, StudioWorkspace } from './models';
 import { lazy, Suspense, useSyncExternalStore, useRef, useEffect, useState } from 'react';
@@ -120,7 +122,7 @@ export function useWorkspaceVisible() {
 export function useLandingStage() {
   const studioVisible = useWorkspaceVisible();
   useEffect(() => {
-    const stage = initLandingStage({isAuthViewVisible: () => !state.workspace, showToast});
+    const stage = initLandingStage({isAuthViewVisible: () => !state.workspace});
     return () => stage.dispose?.();
   }, []);
   useEffect(() => { syncLandingStage(!studioVisible); }, [studioVisible]);
@@ -720,7 +722,7 @@ export function StudioDetail() {
     <div className="cert-box" style={{ marginTop: '12px' }}>
       <div className="row-between">
         <div>
-          <strong className="text-success">LỆNH SẢN XUẤT ĐÃ CHỐT DUYỆT</strong>
+          <strong className="text-success">Lệnh sản xuất đã chốt duyệt</strong>
           <span className="cert-code" style={{ marginLeft: '8px' }}>
             {project.approval.verification_code}
           </span>
@@ -729,7 +731,7 @@ export function StudioDetail() {
       </div>
       <div className="text-sm" style={{ marginTop: '6px' }}>
         Người duyệt: <strong>{project.approval.approver_name}</strong>
-        {project.approval.approver_phone ? `(${project.approval.approver_phone})` : ''}• Lúc:{' '}
+        {project.approval.approver_phone ? ` (${project.approval.approver_phone})` : ''} • Lúc:{' '}
         {formatDateTime(project.approval.approved_at)}
       </div>
       {project.approval.note ? (
@@ -813,6 +815,9 @@ export function StudioDetail() {
     );
 
   const artworkProps = {
+    previewControl: activePage && ['prj_demo1', 'prj_demo2'].includes(project.id)
+      ? <ReviewPreview key={activePage.id} page={activePage} tea={project.id === 'prj_demo2'} watermark={proofWatermark(project, state.workspace?.name)} />
+      : undefined,
     version: activeVersion,
     activePageId: state.activePageId ?? undefined,
     onSelectPage: (pgId: string) => {
@@ -870,7 +875,7 @@ export function StudioDetail() {
           <div className="text-sm text-muted" style={{ marginTop: '3px' }}>
             Xưởng: <strong>{project.workspace?.name || state.workspace?.name || ''}</strong> • Khách:{' '}
             <strong>{project.client_name}</strong>
-            {project.client_phone ? `• ${project.client_phone}` : ''}
+            {project.client_phone ? ` • ${project.client_phone}` : ''}
           </div>
         </div>
         <div className="actions-row no-print">
@@ -886,7 +891,7 @@ export function StudioDetail() {
           ) : (
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className={changesWarn ? 'btn btn-sm' : 'btn btn-primary btn-sm'}
               onClick={handleCopyZalo}
               id="btn-copy-zalo"
             >
@@ -896,7 +901,7 @@ export function StudioDetail() {
           {!isClosed ? (
             <button
               type="button"
-              className="btn btn-success btn-sm"
+              className={changesWarn ? 'btn btn-primary btn-sm' : 'btn btn-sm'}
               onClick={handleOpenNewVersion}
               id="btn-open-new-version"
             >
@@ -932,18 +937,24 @@ export function StudioDetail() {
           <a className="btn btn-sm" href={shareUrl} target="_blank" rel="noopener">
             {icon('external')} Xem link khách
           </a>
-          <div className="dropdown" id="detail-more-dropdown">
+          <div className="dropdown" id="detail-more-dropdown" onKeyDown={event => {
+            if (menuOpen && event.key === 'Escape') {
+              event.stopPropagation();
+              setMenuOpen(false);
+              event.currentTarget.querySelector('button')?.focus();
+            }
+          }}>
             <button
               type="button"
               className="btn btn-sm"
               onClick={toggleMenu}
               id="btn-detail-more"
-              aria-expanded={menuOpen}
+              aria-controls="detail-more-menu" aria-expanded={menuOpen}
               aria-haspopup="menu"
             >
               Thao tác {icon('chevronDown')}
             </button>
-            <div className={menuOpen ? "dropdown-menu open" : "dropdown-menu"} id="detail-more-menu" role="menu">
+            <div className={menuOpen ? "dropdown-menu open" : "dropdown-menu"} id="detail-more-menu" role="menu" inert={!menuOpen}>
               {approvedDone ? (
                 <button type="button" className="dropdown-item" onClick={handleCopyZalo} id="btn-copy-zalo">
                   {icon('copy')} Copy link Zalo
@@ -1333,7 +1344,7 @@ export async function login(details: FormData) {
   try {
     await apiFetch('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ identifier, email: identifier, password: details.get('password') }),
+      body: JSON.stringify({ identifier, email: identifier, password: details.get('password'), 'cf-turnstile-response': details.get('cf-turnstile-response') }),
     });
     await bootstrap();
     showToast('Đăng nhập thành công!', 'success');

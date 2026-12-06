@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { hashPassword } from './auth.js';
+import { ensureDemoAssets } from './demo-assets.js';
 
 export function createDatabase(dataDir: string) {
   const uploadsDir = path.join(dataDir, 'uploads');
@@ -25,70 +26,28 @@ function uid(prefix = '') {
   return `${prefix}${crypto.randomBytes(6).toString('hex')}`;
 }
 
-function writeSampleSvg(uploadsDir: string, filename: string, svgContent: string) {
-  const fullPath = path.join(uploadsDir, filename);
-  if (!fs.existsSync(fullPath)) {
-    fs.writeFileSync(fullPath, svgContent, 'utf8');
-  }
-  return `/uploads/${filename}`;
-}
+const flower = {
+  title: 'Bảng hiệu Tiệm hoa Mộc Miên',
+  client: 'Chị Lan – Tiệm hoa Mộc Miên',
+  size: 'Mặt chính 4,5 × 1,8 m • Biển vẫy tròn Ø60 cm',
+  quantity: '1 bảng chính + 1 biển vẫy tròn hai mặt',
+  firstNote: 'Phương án đầu cho mặt tiền tiệm hoa rộng 4,5 m.',
+  secondNote: 'Đã tăng cỡ tên Mộc Miên và bổ sung biển vẫy tròn có biểu tượng hoa đỏ.',
+  mainLabel: 'Mặt chính 4,5 m',
+  sideLabel: 'Biển vẫy tròn',
+  log: 'Tải lên Bản 2 gồm mặt bảng chính đã phóng lớn tên tiệm và biển vẫy tròn.',
+  firstPin: 'Tên Mộc Miên hơi nhỏ khi nhìn từ bên kia đường. Nhờ xưởng phóng lớn tên tiệm giúp chị.',
+  secondPin: 'Đã tăng cỡ tên tiệm. Mời chị xem biểu tượng hoa đỏ trên biển vẫy tròn trước khi ký duyệt.',
+};
 
-function ensureDemoAssets(uploadsDir: string) {
-  const signV1Path = writeSampleSvg(uploadsDir, 'demo-banghieu-v1.svg', `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720">
-      <rect width="1200" height="720" fill="#1e293b"/>
-      <rect x="60" y="90" width="1080" height="440" rx="24" fill="#fef3c7" stroke="#f59e0b" stroke-width="8"/>
-      <text x="600" y="255" text-anchor="middle" font-family="sans-serif" font-size="78" font-weight="800" fill="#92400e">TRÀ SỮA MÂY</text>
-      <text x="600" y="330" text-anchor="middle" font-family="sans-serif" font-size="32" font-weight="600" fill="#b45309">VỊ NGON TỪ LÁ TRÀ TƯƠI • ĐỒ UỐNG MỖI NGÀY</text>
-      <rect x="260" y="385" width="680" height="72" rx="36" fill="#d97706"/>
-      <text x="600" y="432" text-anchor="middle" font-family="sans-serif" font-size="30" font-weight="700" fill="#ffffff">HOTLINE: 0912 345 678 • 125 LÊ LỢI</text>
-      <text x="600" y="610" text-anchor="middle" font-family="sans-serif" font-size="24" fill="#94a3b8">QUY CÁCH: Nền Alu Vàng Kem • Chữ nổi Mica 3D • Kích thước 4.5m x 1.8m (BẢN V1)</text>
-    </svg>
-  `);
-
-  const signV2Path = writeSampleSvg(uploadsDir, 'demo-banghieu-v2.svg', `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720">
-      <rect width="1200" height="720" fill="#0f172a"/>
-      <rect x="60" y="90" width="1080" height="440" rx="24" fill="#ecfdf5" stroke="#10b981" stroke-width="10"/>
-      <circle cx="215" cy="235" r="68" fill="#059669"/>
-      <text x="215" y="250" text-anchor="middle" font-family="sans-serif" font-size="42" font-weight="800" fill="#ffffff">MÂY</text>
-      <text x="670" y="245" text-anchor="middle" font-family="sans-serif" font-size="82" font-weight="900" fill="#065f46">TRÀ SỮA MÂY</text>
-      <text x="670" y="320" text-anchor="middle" font-family="sans-serif" font-size="32" font-weight="600" fill="#047857">TRÀ SỮA THỦ CÔNG • NGUYÊN CHẤT</text>
-      <rect x="220" y="385" width="760" height="76" rx="38" fill="#059669"/>
-      <text x="600" y="434" text-anchor="middle" font-family="sans-serif" font-size="30" font-weight="700" fill="#ffffff">ĐẶT HÀNG: 0988 999 888 • 125 LÊ LỢI, Q.1</text>
-      <text x="600" y="610" text-anchor="middle" font-family="sans-serif" font-size="24" fill="#cbd5e1">MẶT CHÍNH V2: Đổi nền xanh mint + Cập nhật SĐT mới + Thêm logo tròn (4.5m x 1.8m)</text>
-    </svg>
-  `);
-
-  const signV2SidePath = writeSampleSvg(uploadsDir, 'demo-banghieu-v2-hong.svg', `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 720">
-      <rect width="1000" height="720" fill="#0f172a"/>
-      <rect x="260" y="80" width="480" height="520" rx="20" fill="#065f46" stroke="#34d399" stroke-width="8"/>
-      <circle cx="500" cy="230" r="85" fill="#ffffff"/>
-      <text x="500" y="246" text-anchor="middle" font-family="sans-serif" font-size="48" font-weight="900" fill="#065f46">MÂY</text>
-      <text x="500" y="385" text-anchor="middle" font-family="sans-serif" font-size="44" font-weight="800" fill="#ffffff">TRÀ SỮA</text>
-      <text x="500" y="445" text-anchor="middle" font-family="sans-serif" font-size="34" font-weight="700" fill="#a7f3d0">OPEN 08:00 - 22:00</text>
-      <text x="500" y="665" text-anchor="middle" font-family="sans-serif" font-size="22" fill="#cbd5e1">HỘP ĐÈN VẪY 2 MẶT • ĐƯỜNG KÍNH 60x80cm • KHUNG SẮT SƠN TĨNH ĐIỆN</text>
-    </svg>
-  `);
-
-  const labelV1Path = writeSampleSvg(uploadsDir, 'demo-tem-caphe-v1.svg', `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700">
-      <rect width="1000" height="700" fill="#faf5f0"/>
-      <rect x="140" y="90" width="720" height="520" rx="28" fill="#451a03" stroke="#d97706" stroke-width="6"/>
-      <rect x="170" y="120" width="660" height="460" rx="18" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="10 6"/>
-      <text x="500" y="235" text-anchor="middle" font-family="serif" font-size="64" font-weight="700" fill="#fef3c7">MỘC AN COFFEE</text>
-      <text x="500" y="295" text-anchor="middle" font-family="sans-serif" font-size="26" letter-spacing="4" fill="#fbbf24">ROASTED ARABICA • CẦU ĐẤT</text>
-      <line x1="300" y1="335" x2="700" y2="335" stroke="#b45309" stroke-width="2"/>
-      <text x="500" y="405" text-anchor="middle" font-family="sans-serif" font-size="28" fill="#fde68a">Khối lượng tịnh: 500g • Rang mộc 100%</text>
-      <text x="500" y="460" text-anchor="middle" font-family="sans-serif" font-size="22" fill="#fed7aa">NSX: In trên bao bì • HSD: 12 tháng</text>
-      <rect x="360" y="505" width="280" height="44" rx="22" fill="#d97706"/>
-      <text x="500" y="534" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="700" fill="#ffffff">IN DECAL NHỰA CÁN MỜ • 2.000 TEM</text>
-    </svg>
-  `);
-
-  return { signV1Path, signV2Path, signV2SidePath, labelV1Path };
-}
+const tea = {
+  title: 'Tem hộp Trà sen Hồ Tây · 100 g',
+  client: 'Anh Hùng – Trà sen Hồ Tây',
+  delivery: 'Giao tại cơ sở đóng trà, Quảng An, Tây Hồ, Hà Nội',
+  note: 'Tem hộp 100 g nền xanh sen, minh họa hoa sen nét mảnh. Cán mờ và bế demi bo góc.',
+  label: 'Tem hộp 100 g',
+  approval: 'Đã kiểm tra tên Trà sen Hồ Tây và khối lượng tịnh 100 g. Duyệt in 2.000 tem.',
+};
 
 /**
  * Reset or initialize the shared Demo workspace (`ws_default`) in one clean transaction.
@@ -188,14 +147,14 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
       p1Id,
       wsId,
       'demo-tra-sua-may',
-      'Bảng hiệu Alu chữ nổi Mica + Hộp đèn vẫy',
-      'Chị Lan - Trà Sữa Mây',
+      flower.title,
+      flower.client,
       '0988 999 888',
       'Bảng hiệu',
       1500000,
-      'Mặt chính 4.5m x 1.8m • Hộp đèn 60x80cm',
+      flower.size,
       'Nền Alu Alcorest 3mm + Chữ nổi Mica Đài Loan hắt sáng LED',
-      '1 bảng chính + 1 hộp đèn 2 mặt',
+      flower.quantity,
       'Uốn chữ nổi chân fomex 5cm, đi nguồn chống nước ngoài trời',
       '125 Lê Lợi, P. Bến Thành, Q.1, TP.HCM',
       5200000,
@@ -205,31 +164,31 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
     );
 
     db.prepare('INSERT INTO versions (id, project_id, version_number, image_path, note, is_locked, created_at) VALUES (?, ?, 1, ?, ?, 1, ?)')
-      .run(p1V1Id, p1Id, signV1Path, 'Bản thiết kế sơ bộ theo kích thước mặt tiền 4.5m', created);
+      .run(p1V1Id, p1Id, signV1Path, flower.firstNote, created);
     db.prepare('INSERT INTO version_pages (id, version_id, page_number, label, image_path) VALUES (?, ?, 1, ?, ?)')
       .run(p1V1Pg1, p1V1Id, 'Mặt chính', signV1Path);
 
     db.prepare('INSERT INTO versions (id, project_id, version_number, image_path, note, is_locked, created_at) VALUES (?, ?, 2, ?, ?, 0, ?)')
-      .run(p1V2Id, p1Id, signV2Path, 'Đã đổi sang tông xanh mint, cập nhật SĐT và bổ sung bản vẽ hộp đèn vẫy 2 mặt', created);
+      .run(p1V2Id, p1Id, signV2Path, flower.secondNote, created);
     db.prepare('INSERT INTO version_pages (id, version_id, page_number, label, image_path) VALUES (?, ?, 1, ?, ?)')
-      .run(p1V2Pg1, p1V2Id, 'Mặt chính 4.5m', signV2Path);
+      .run(p1V2Pg1, p1V2Id, flower.mainLabel, signV2Path);
     db.prepare('INSERT INTO version_pages (id, version_id, page_number, label, image_path) VALUES (?, ?, 2, ?, ?)')
-      .run(p1V2Pg2, p1V2Id, 'Hộp đèn vẫy', signV2SidePath);
+      .run(p1V2Pg2, p1V2Id, flower.sideLabel, signV2SidePath);
 
     db.prepare(`
       INSERT INTO annotations (id, version_id, page_id, pin_number, x_percent, y_percent, author_name, author_role, content, status, created_at)
-      VALUES (?, ?, ?, 1, 50, 58, 'Chị Lan (Khách)', 'client', 'Sửa lại số hotline thành 0988 999 888 và đổi nền sang màu xanh mint giúp chị.', 'resolved', ?)
-    `).run(uid('ann_'), p1V1Id, p1V1Pg1, created);
+      VALUES (?, ?, ?, 1, 50, 58, 'Chị Lan (Khách)', 'client', ?, 'resolved', ?)
+    `).run(uid('ann_'), p1V1Id, p1V1Pg1, flower.firstPin, created);
 
     db.prepare(`
       INSERT INTO annotations (id, version_id, page_id, pin_number, x_percent, y_percent, author_name, author_role, content, status, created_at)
-      VALUES (?, ?, ?, 1, 18, 33, 'Hùng (Thiết kế)', 'studio', 'Đã chèn logo tròn bên trái và nâng cỡ chữ chính lên 82pt. Mời chị kiểm tra cả tab Hộp đèn vẫy trước khi bấm Chốt duyệt để xưởng cho cắt CNC.', 'open', ?)
-    `).run(uid('ann_'), p1V2Id, p1V2Pg1, created);
+      VALUES (?, ?, ?, 1, 18, 33, 'Hùng (Thiết kế)', 'studio', ?, 'open', ?)
+    `).run(uid('ann_'), p1V2Id, p1V2Pg1, flower.secondPin, created);
 
     db.prepare('INSERT INTO audit_logs (id, project_id, action, actor, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(uid('log_'), p1Id, 'version_uploaded', 'Hùng (Thiết kế)', 'Tải lên phiên bản V2 (2 mặt) sau khi sửa SĐT và màu nền', created);
+      .run(uid('log_'), p1Id, 'version_uploaded', 'Hùng (Thiết kế)', flower.log, created);
 
-    // Sample 2: Tem nhãn cà phê (Approved & Locked + VietQR Deposit)
+    // Approved tea label with a pending deposit.
     const p2Id = 'prj_demo2';
     const p2V1Id = 'ver_demo2_v1';
     const p2V1Pg1 = 'pg_demo2_v1_1';
@@ -245,8 +204,8 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
       p2Id,
       wsId,
       'demo-tem-caphe',
-      'In 2.000 tem decal túi cà phê 500g',
-      'Anh Hùng - Mộc An Coffee',
+      tea.title,
+      tea.client,
       '0903 456 789',
       'In ấn',
       p2V1Id,
@@ -255,7 +214,7 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
       'Decal nhựa sữa chống nước',
       '2.000 tem',
       'Cán màng mờ + Bế demi bo góc R4mm, cuộn 500 tem/cuộn',
-      'Giao tận nơi: 44 Nguyễn Thị Minh Khai, Đà Lạt',
+      tea.delivery,
       1400000,
       '2026-11-30',
       created,
@@ -263,9 +222,9 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
     );
 
     db.prepare('INSERT INTO versions (id, project_id, version_number, image_path, note, is_locked, created_at) VALUES (?, ?, 1, ?, ?, 1, ?)')
-      .run(p2V1Id, p2Id, labelV1Path, 'File in hệ CMYK chuẩn bế demi bo góc', created);
+      .run(p2V1Id, p2Id, labelV1Path, tea.note, created);
     db.prepare('INSERT INTO version_pages (id, version_id, page_number, label, image_path) VALUES (?, ?, 1, ?, ?)')
-      .run(p2V1Pg1, p2V1Id, 'Tem chính 9x13cm', labelV1Path);
+      .run(p2V1Pg1, p2V1Id, tea.label, labelV1Path);
 
     db.prepare(`
       INSERT INTO approvals (id, project_id, version_id, approver_name, approver_phone, note, signature_data, verification_code, approved_at)
@@ -276,7 +235,7 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
       p2V1Id,
       'Nguyễn Mạnh Hùng',
       '0903 456 789',
-      'Đã kiểm tra đúng chính tả và định lượng 500g, cho in luôn 2.000 tem.',
+      tea.approval,
       '',
       'CM-8F2A91',
       created

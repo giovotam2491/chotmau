@@ -111,11 +111,9 @@
 .stat-card.stat-approved .stat-icon { background: var(--color-success-soft); color: var(--cm-mint); }
 
 .stat-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--cm-ink-2);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -255,9 +253,9 @@
   color: #FFFFFF;
 }
 #studio-artwork-stage .page-tab.active {
-  background: var(--cm-accent);
-  border-color: var(--cm-accent);
-  color: #FFFFFF;
+  background: #F8FAFC;
+  border-color: #F8FAFC;
+  color: #09090B;
 }
 
 #studio-artwork-stage .artwork-tools-row {
@@ -298,7 +296,7 @@
   background: rgba(255, 255, 255, 0.1);
 }
 #studio-artwork-stage .zoom-btn.active {
-  background: var(--cm-accent);
+  background: rgba(255, 255, 255, 0.2);
   color: #FFFFFF;
 }
 #studio-artwork-stage .pin-toggle-btn {
@@ -382,6 +380,33 @@
 }
 
 /* --- Responsive Breakpoints (390px, 768px, 1024px, 1200px+) --- */
+@media (max-width: 767px) {
+  #studio-main {
+    padding: 8px 12px 24px;
+  }
+  .stats-grid {
+    display: none;
+  }
+  #demo-guide-banner,
+  #expiring-pro-banner {
+    padding: 6px 10px;
+    line-height: 1.4;
+    margin-bottom: 8px;
+  }
+  #filter-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #filter-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  #filter-tabs .tab-btn {
+    flex: 0 0 auto;
+    min-height: 36px;
+  }
+}
+
 @media (min-width: 768px) {
   #studio-main {
     padding: 14px 20px 32px;

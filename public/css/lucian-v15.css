@@ -5,10 +5,10 @@
 
 /* Lucian UX/UI Prompt #219 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#219 */
 .u219-tg {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
   padding: 0;
   border: 0;
   border-radius: 10px;
@@ -20,6 +20,14 @@
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color .2s var(--ux-ease), transform .3s var(--ux-spring);
+}
+@media (max-width: 959px) {
+  .u219-tg {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 .u219-tg:hover { background: var(--ux-surface-3); }
 .u219-tg:active { transform: scale(.92); }
@@ -266,13 +274,13 @@
   color: var(--ux-ink);
   transition: width .6s cubic-bezier(.3, 1.25, .45, 1);
 }
-.u414.is-min { width: 38px; transition: width .5s cubic-bezier(.5, 0, .2, 1.15); }
+.u414.is-min { width: 42px; transition: width .5s cubic-bezier(.5, 0, .2, 1.15); }
 .u414-pl {
   position: relative;
   display: flex;
   align-items: center;
   width: 100%;
-  height: 38px;
+  height: 42px;
   padding: 0 5px;
   border-radius: 99px;
   background: var(--ux-surface);
@@ -280,13 +288,13 @@
   overflow: hidden;
   transition: width .6s cubic-bezier(.3, 1.25, .45, 1), padding .6s cubic-bezier(.3, 1.25, .45, 1), box-shadow .3s;
 }
-.u414.is-min .u414-pl { width: 38px; padding: 0 5px; transition: width .5s cubic-bezier(.5, 0, .2, 1.15), padding .5s; }
+.u414.is-min .u414-pl { width: 42px; padding: 0 4px; transition: width .5s cubic-bezier(.5, 0, .2, 1.15), padding .5s; }
 .u414-sp {
   position: relative;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   flex: none;
   border: 0;
   border-radius: 50%;
@@ -320,7 +328,7 @@
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 38px;
+  height: 42px;
   margin-left: 10px;
   overflow: hidden;
 }
@@ -352,8 +360,8 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   flex: none;
   margin-left: 4px;
   border: 0;
@@ -913,24 +921,17 @@
 .u419-title .ln { display: block; }
 .u419-w {
   display: inline-block;
-  overflow: hidden;
-  padding: 0 .02em .08em;
-  margin-bottom: -.08em;
   vertical-align: top;
 }
 .u419-w > span {
   display: inline-block;
-  transform: translateY(105%) rotate(2.5deg);
-  transform-origin: 0 100%;
-  animation: u419-word .72s cubic-bezier(.25, 1.35, .45, 1) forwards;
-  animation-delay: calc(.05s + var(--i, 0) * 48ms);
+  opacity: 0;
+  transform: translateY(8px);
+  animation: u419-word .28s var(--ux-ease) forwards;
+  animation-delay: calc(20ms + var(--i, 0) * 20ms);
 }
-@keyframes u419-word { to { transform: none; } }
-.u419-w.gr > span {
-  background: linear-gradient(100deg, var(--ux-accent), var(--ux-accent-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+@keyframes u419-word {
+  to { opacity: 1; transform: none; }
 }
 
 /* Lucian UX/UI Prompt #072 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#072 */

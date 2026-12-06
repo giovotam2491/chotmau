@@ -1,5 +1,7 @@
 import { SegmentedTabs } from '../ui/interactions.jsx';
 
+import { MotionList } from '../ui/motion-list.jsx';
+
 const filters = {
   all: 'Tất cả', pending_review: 'Chờ duyệt', changes_requested: 'Cần sửa',
   approved: 'Đã duyệt', completed: 'Hoàn tất', cancelled: 'Đã hủy',
@@ -32,7 +34,7 @@ export default function Orders(props: Props) {
           onClick={() => props.onFilter(key)}>{label} ({key === 'all' ? props.projects.length : props.projects.filter(p => p.status === key).length})</button>)}
       </SegmentedTabs>
     </div>
-    <div className="project-list" id="project-list">
+    <MotionList className="project-list" id="project-list">
       {visible.length === 0 && <div className="empty-state">Chưa có đơn nào khớp bộ lọc.</div>}
       {visible.map(p => {
         const status = props.statusMeta(p.status);
@@ -55,6 +57,6 @@ export default function Orders(props: Props) {
           </div>
         </button>;
       })}
-    </div>
+    </MotionList>
   </>;
 }

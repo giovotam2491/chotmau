@@ -1,11 +1,12 @@
+import { ReviewPreview } from '../ui/review-preview';
 import { useEffect, useRef, useState } from 'react';
-import { exit3DFor2DPins, initHeroPrepressCanvas, notifyProofState } from '../ui/landing-stage';
+import { initHeroPrepressCanvas, notifyProofState } from '../ui/landing-stage';
 import { useWorkspaceVisible } from './studio';
 
 const notes = [
-  ['#1 Chị Lan (Khách):', 'Sửa số hotline trên mặt tiền và đẩy cỡ chữ tên quán lớn hơn giúp chị.', 'changes', 'Đang xử lý'],
-  ['#1 Chị Lan (Khách):', 'Sửa số hotline thành 0988 999 888 và đẩy cỡ chữ lớn hơn giúp chị.', 'changes', 'Khách yêu cầu sửa'],
-  ['#2 Hùng (Thiết kế):', 'Đã nâng chữ nổi Mica 3D chân fomex 5cm, sáng đèn hắt nền Alu xanh đậm.', 'approved', 'Đã phản hồi'],
+  ['#1 Chị Lan (Khách):', 'Cho tên Mộc Miên lớn hơn để khách dễ đọc từ bên kia đường.', 'changes', 'Đang xử lý'],
+  ['#1 Chị Lan (Khách):', 'Cho tên Mộc Miên lớn hơn để khách dễ đọc từ bên kia đường.', 'changes', 'Khách yêu cầu sửa'],
+  ['#2 Hùng (Thiết kế):', 'Đã tăng cỡ chữ Mộc Miên và thêm biển vẫy tròn ở mặt thứ hai.', 'approved', 'Đã phản hồi'],
   ['#3 Ghim thử của bạn:', 'Khách ngoài mở link Zalo cũng chạm trực tiếp lên ảnh như vậy để chỉ đúng chỗ cần sửa.', 'pending', 'Đã đặt ghim thử'],
   ['Đã ký chốt Bản 2:', 'Khóa cứng bản vẽ trước khi cắt CNC — tự bật VietQR cọc 1.500.000đ về thẳng STK xưởng.', 'approved', 'Đã khóa in + VietQR'],
 ];
@@ -78,11 +79,10 @@ export function HeroProof() {
     select(event,3);
   }
   return (<aside className="sample-ticket" data-enter="" data-delay="90" aria-label="Mô phỏng phiếu duyệt tương tác">
-            <div className="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             <div className="window-chrome">
               <div className="actions-row" style={{ gap: "10px" }}>
                 <span className="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span>chotmau.vn/p/tra-sua-may</span>
+                <span>Phiếu mẫu · Tiệm hoa Mộc Miên</span>
               </div>
               <span key={stampCount} className={`ink-stamp${approved ? "" : " pending"}${stampCount ? " is-stamping" : ""}`} id="hero-ink-stamp">{approved ? "ĐÃ DUYỆT" : "CHỜ DUYỆT"}</span>
             </div>
@@ -91,17 +91,17 @@ export function HeroProof() {
               <div className="row-between" style={{ marginBottom: "10px", gap: "8px" }}>
                 <div>
                   <div className="kicker-label" style={{ marginBottom: "2px" }}>Bản 2 (2 mặt)</div>
-                  <strong className="text-base">Bảng hiệu Alu Trà Sữa Mây (4.5m × 1.8m)</strong>
+                  <strong className="text-base">Bảng hiệu Tiệm hoa Mộc Miên (4,5 × 1,8 m)</strong>
                 </div>
                 <div className="actions-row" style={{ flexShrink: "0" }}>
-                  <button type="button" className="btn btn-sm" id="hero-toggle-3d" aria-pressed="false" aria-controls="hero-proof-stage" title="Bật/tắt chế độ xem 3D">3D</button>
+                  <ReviewPreview page={{id:'pg_demo1_v2_1', label:'Mặt chính 4,5 m', image_path:'/artwork/moc-mien-v2.svg', page_number:1}} tea={false} watermark={watermark ? 'MẪU DUYỆT — Xưởng In & Quảng Cáo Minh Tâm' : ''} />
                 </div>
               </div>
 
               <div className="interactive-proof-bar">
                 <span className="text-muted text-xs" id="hero-proof-hint" aria-live="polite">Chạm ghim #1, #2 hoặc bấm lên bảng để ghim thử</span>
                 <div className="actions-row">
-                  <button type="button" className="btn btn-sm" id="hero-toggle-pins" aria-pressed={!pins} onClick={() => setPins(exit3DFor2DPins() || !pins)}>{pins ? "Ẩn ghim" : "Hiện ghim"}</button>
+                  <button type="button" className="btn btn-sm" id="hero-toggle-pins" aria-pressed={!pins} onClick={() => setPins(!pins)}>{pins ? "Ẩn ghim" : "Hiện ghim"}</button>
                   <button type="button" className="btn btn-sm btn-success" id="hero-sign-qr-btn" onClick={sign}>{approved ? "Đưa chờ duyệt" : "Ký chốt thử"}</button>
                 </div>
               </div>
@@ -118,12 +118,11 @@ export function HeroProof() {
                     <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
                     <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
                   </div>
-                  <img className="hero-sign-face" id="hero-sign-face" src="/artwork/may-tea.svg" width="1500" height="600" alt="Bảng hiệu Trà Sữa Mây nền xanh trà, biểu tượng mặt trời trên đồi và chữ Mây màu kem" draggable="false" />
+                  <img className="hero-sign-face" id="hero-sign-face" src="/artwork/moc-mien-v2.svg" width="1500" height="600" alt="Bảng hiệu Tiệm hoa Mộc Miên nền kem, chữ xanh lá và hoa mộc miên đỏ" draggable="false" />
                   <button type="button" className={`pin-marker draft${highlight === 1 ? " highlighted" : ""}`} onClick={e => select(e,1)} data-hero-pin="1" style={{ "--pin-x": "84%", "--pin-y": "28%" } as React.CSSProperties} aria-label="Xem ghim #1">1</button>
                   <button type="button" className={`pin-marker studio${highlight === 2 ? " highlighted" : ""}`} onClick={e => select(e,2)} data-hero-pin="2" style={{ "--pin-x": "18%", "--pin-y": "74%" } as React.CSSProperties} aria-label="Xem ghim #2">2</button>
                   {point && <button key={point.seq} type="button" className={`pin-marker draft${highlight === 3 ? " highlighted" : ""}`} aria-label="Ghim thử #3 của bạn" style={{left: point.x+"%", top: point.y+"%"}} onClick={e => select(e,3)}>3</button>}
                 </div>
-                <div className="hero-3d-wrap" id="hero-3d-wrap" hidden></div>
               </div>
 
               <div className="hero-proof-popover" id="hero-proof-popover">
@@ -140,7 +139,7 @@ export function HeroProof() {
                   </div>
                   <div>
                     <div className="text-xs" style={{ fontWeight: "700", color: "var(--cm-mint)" }}>Đã khóa bản V2 &amp; bật VietQR thu cọc</div>
-                    <div className="text-xs text-muted mono">MB Bank • 2.600.000đ • CK COC TRA SUA MAY</div>
+                    <div className="text-xs text-muted mono">MB Bank • 1.500.000đ • CK COC MOC MIEN</div>
                   </div>
                 </div>
                 <span className="badge badge-approved">Sẵn sàng cọc</span>

@@ -11,17 +11,16 @@ test('load Studio on demand, filter and open an existing order', async ({ page }
   const downloads: string[] = [];
   page.on('request', req => downloads.push(new URL(req.url()).pathname));
   await page.goto('/');
-  for (const selector of ['.hero-light-band', '#hero-prepress-canvas', '#hero-toggle-3d', '#hero-3d-wrap', '#hero-toggle-pins', '#scroll-cmyk-progress']) {
-    await expect(page.locator(selector).first()).toBeAttached();
-  }
+  await expect(page.locator('#hoi-dap ~ #demo .sample-ticket')).toBeAttached();
+  await expect(page.locator('#demo a[href^="/p/demo-"]')).toHaveCount(2);
   expect(downloads).not.toContain('/dist/studio-orders.js');
   await page.locator('#btn-demo-login').click();
   const list = page.locator('#project-list');
   await expect(list.locator('button')).toHaveCount(2);
   await page.locator('#filter-tabs [data-filter="approved"]').click();
   await expect(list.locator('button')).toHaveCount(1);
-  await list.getByRole('button', {name: /cà phê/i}).click();
-  await expect(page.locator('#project-detail')).toContainText('cà phê');
+  await list.getByRole('button', {name: /Trà sen Hồ Tây/i}).click();
+  await expect(page.locator('#project-detail')).toContainText('Tem hộp Trà sen Hồ Tây · 100 g');
   await page.locator('#search-input').fill('không tồn tại');
   await expect(list).toContainText('Chưa có đơn nào');
   expect(downloads).toContain('/dist/studio-orders.js');
@@ -29,18 +28,39 @@ test('load Studio on demand, filter and open an existing order', async ({ page }
 
 test('visit every proof face before signing', async ({ page }) => {
   await page.goto('/p/demo-tra-sua-may');
-  await page.getByRole('button', {name:'Xem mặt còn lại',exact:true}).last().click();
+  const next = page.locator('#mobile-btn-approve');
+  const title = 'Bảng hiệu Tiệm hoa Mộc Miên';
+  await expect(page.locator('h1')).toHaveText(title);
+  await expect(page.locator('#proof-context')).toContainText('Bản 2 · Mặt chính 4,5 m (1/2)');
+  await expect(next).toHaveText('Xem Biển vẫy tròn (2/2)');
+  await next.click();
+  await expect(page.locator('#proof-context')).toContainText('Biển vẫy tròn');
   await page.getByRole('button', {name:'Kiểm tra và ký Bản 2',exact:true}).last().click();
   await expect(page.locator('#approve-ver-label')).toHaveText('Bản 2');
+  const context = page.locator('#approval-context');
+  await expect(context).toContainText(title);
+  await expect(context).toContainText(/2 mặt/);
+  await expect(context).toContainText(/góp ý/i);
   await expect(page.locator('.chk-prepress:checked')).toHaveCount(0);
+});
+
+test('open the signed tea label with its deposit details', async ({page}) => {
+  await page.goto('/p/demo-tem-caphe', {waitUntil: 'domcontentloaded'});
+  await expect(page.locator('.cert-box')).toContainText('Tem hộp Trà sen Hồ Tây · 100 g');
+  await expect(page.locator('.cert-box')).toContainText('Bản V1');
+  await expect(page.locator('#proof-context')).toContainText('Bản 1 · Tem hộp 100 g (1/1)');
+  await expect(page.locator('.deposit-card')).toContainText('ĐẶT CỌC SẢN XUẤT');
+  await expect(page.locator('#mobile-btn-approve')).toBeHidden();
+  await expect(page.locator('#mobile-btn-comment')).toBeHidden();
 });
 
 test('the rendered 3D sign covers the panel, including both halves', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.locator('#hero-toggle-3d').click();
-  await expect(page.locator('#hero-toggle-3d')).toHaveAttribute('aria-pressed', 'true');
-  const panel = page.locator('#hero-3d-wrap canvas').first();
+  await page.locator('#demo').getByRole('button', {name:'Xem 3D'}).click();
+  const dialog = page.getByRole('dialog', {name:/Xem 3D/});
+  await expect(dialog).toBeVisible();
+  const panel = dialog.locator('.proof-preview-stage');
   await expect.poll(async () => {
     const png = await panel.screenshot();
     return page.evaluate(async base64 => {
@@ -57,7 +77,7 @@ test('the rendered 3D sign covers the panel, including both halves', async ({ pa
       const halves = [0, 0];
       for (let i = 0; i < data.length; i += 4) {
         const red = data[i], green = data[i + 1], blue = data[i + 2];
-        if (green > 40 && green > red * 1.8 && Math.abs(green - blue) < 20) {
+        if (red > 150 && green > 135 && blue > 100 && red >= green && red - blue > 6) {
           halves[Number((i / 4) % canvas.width >= canvas.width / 2)]++;
         }
       }
@@ -95,6 +115,59 @@ test('open and close a customer pin without saving a draft', async ({page}) => {
   await expect(page.locator('.ann-list')).not.toContainText('Căn lại chữ ở góc bảng');
 });
 
+test('cancel mobile pin placement and view a read-only earlier version', async ({page}) => {
+  await page.goto('/p/demo-tra-sua-may');
+  const comment = page.locator('#mobile-btn-comment');
+  const hint = page.locator('#pin-placement-hint');
+  await comment.click();
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText(/chạm/i);
+  await hint.getByRole('button', {name: /hủy/i}).click();
+  await expect(hint).toBeHidden();
+  await expect(page.locator('#modal-add-pin')).toBeHidden();
+
+  await page.locator('.version-pill').filter({hasText: 'Bản 1'}).click();
+  await expect(page.locator('#btn-jump-latest')).toBeVisible();
+  await expect(comment).toBeHidden();
+  await expect(page.locator('#mobile-btn-approve')).toBeHidden();
+  await page.locator('#review-artwork-stage .artwork-img').click({position: {x: 25, y: 25}});
+  await expect(page.locator('#modal-add-pin')).toBeHidden();
+  await page.locator('#btn-jump-latest').click();
+  await expect(comment).toBeVisible();
+});
+
+test('retry a failed mobile comment and persist its pin on the selected face', async ({page}) => {
+  const note = 'Căn lại bông hoa trên biển vẫy ' + Date.now();
+  await page.goto('/p/demo-tra-sua-may');
+  await page.locator('#mobile-btn-approve').click();
+  const hidePins = page.getByRole('button', {name: /^Ẩn ghim/});
+  if (await hidePins.isVisible()) await hidePins.click();
+  await page.locator('#mobile-btn-comment').click();
+  await expect(page.locator('#pin-placement-hint')).toBeVisible();
+  await page.locator('#review-artwork-stage .artwork-img').click({position: {x: 30, y: 30}});
+  const dialog = page.locator('#modal-add-pin');
+  await dialog.locator('#pin-content').fill(note);
+  await page.context().setOffline(true);
+  await dialog.locator('#btn-submit-pin').click();
+  await expect(dialog.locator('#pin-submit-error')).toBeVisible();
+  await expect(dialog.locator('#pin-content')).toHaveValue(note);
+  await page.context().setOffline(false);
+  await dialog.locator('#btn-submit-pin').click();
+  await expect(dialog).toBeHidden();
+  const pin = page.getByRole('button', {name: new RegExp(note)});
+  await expect(pin).toHaveClass(/highlighted/);
+  const card = page.locator('.ann-card').filter({hasText: note});
+  await expect(card).toHaveCount(1);
+  await expect(card).toHaveClass(/highlighted/);
+  await expect(card).toContainText('Biển vẫy tròn');
+  await page.reload();
+  await expect(page.locator('.page-tab.active')).toContainText('Mặt chính');
+  await expect(card).toHaveCount(0);
+  await page.locator('.page-tab').filter({hasText: 'Biển vẫy tròn'}).click();
+  await expect(card).toHaveCount(1);
+  await expect(pin).toBeVisible();
+});
+
 test('upload a PDF, sign the rendered proof and reopen the certificate', async ({page}) => {
   const registration = await page.request.post('/api/auth/register', {data:{
     name:'Xưởng kiểm thử PDF', email:`pdf-${Date.now()}@example.test`, password:'test-password-2026',
@@ -124,6 +197,9 @@ test('upload a PDF, sign the rendered proof and reopen the certificate', async (
   await expect(link).toHaveAttribute('href', /\/p\/.+/);
   const href = await link.getAttribute('href');
   if (!href) throw new Error('Missing proof link');
+  const shareApi = href.replace('/p/', '/api/share/');
+  const before = await (await page.request.get(shareApi)).json();
+  const targetVersion = before.project.versions.at(-1);
   await page.goto(href);
   await page.locator('#mobile-btn-approve').click();
   await page.locator('#btn-submit-approve').click();
@@ -144,4 +220,10 @@ test('upload a PDF, sign the rendered proof and reopen the certificate', async (
   await expect(page.locator('img.sig-preview')).toBeVisible();
   await page.reload();
   await expect(page.locator('img.sig-preview')).toBeVisible();
+  await expect(page.locator('.cert-box')).toContainText('Khách kiểm thử');
+  const after = await (await page.request.get(shareApi)).json();
+  expect(after.project.approved_version_id).toBe(targetVersion.id);
+  expect(after.project.approval.version_id).toBe(targetVersion.id);
+  await expect(page.locator('#mobile-btn-comment')).toBeHidden();
+  await expect(page.locator('#mobile-btn-approve')).toBeHidden();
 });

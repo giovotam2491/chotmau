@@ -10,7 +10,6 @@ export function StudioWorkspace() {
   return (
     <div id="studio-view" style={{ display: visible ? "block" : "none" }}>
       <header className="topbar">
-        <div className="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div className="topbar-inner">
           <div className="brand">
             <div className="brand-badge" aria-hidden="true">
@@ -122,7 +121,7 @@ export function ProjectForm() {
           <div className="form-grid-2">
             <div className="field">
               <label htmlFor="pf-client">Tên khách hàng *</label>
-              <input className="input" id="pf-client" name="pf-client" defaultValue={existing?.client_name || ''} required placeholder="VD: Chị Lan - Trà Sữa Mây" />
+              <input className="input" id="pf-client" name="pf-client" defaultValue={existing?.client_name || ''} required placeholder="VD: Chị Lan - Tiệm hoa Mộc Miên" />
             </div>
             <div className="field">
               <label htmlFor="pf-phone">Số Zalo / SĐT khách</label>

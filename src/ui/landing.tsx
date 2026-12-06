@@ -1,5 +1,6 @@
+import { Challenge } from './turnstile';
 import { apiFetch } from './common.ts';
-import { Announcement, HeroTitle, MagneticButton, MagneticDemo } from './landing-interactions.tsx';
+import { HeroTitle, MagneticDemo } from './landing-interactions.tsx';
 import { HeroProof } from '../studio/hero-proof.tsx';
 import { PasswordField } from '../studio/dialogs.tsx';
 import { ThemeToggle, SegmentedTabs } from './interactions.tsx';
@@ -49,7 +50,6 @@ export function LandingHeader() {
 
   return (
     <header className={open ? "topbar u412-open" : "topbar"} id="landing-topbar" onKeyDown={onKeyDown}>
-      <div className="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div className="topbar-inner">
         <div className="brand">
           <div className="brand-badge" aria-hidden="true">
@@ -67,7 +67,7 @@ export function LandingHeader() {
         </nav>
         <div className="actions-row">
           <button type="button" className="btn btn-sm hide-mobile" id="btn-open-login" onClick={() => auth.jump("login")}>Đăng nhập</button>
-          <MagneticButton type="button" className="btn btn-accent btn-sm hide-mobile" id="btn-hero-create" onClick={() => auth.jump("register")}>Tạo xưởng miễn phí</MagneticButton>
+          <button type="button" className="btn btn-accent btn-sm hide-mobile" id="btn-hero-create" onClick={() => auth.jump("register")}>Tạo xưởng miễn phí</button>
           {/* Lucian UX/UI Prompt #219 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#219 */}
           <ThemeToggle />
           <button className="u412-bg" type="button" ref={toggle}
@@ -100,6 +100,7 @@ export function LandingHeader() {
 }
 
 function DemoButton({ hero = false }: { hero?: boolean }) {
+  const [challengeRound, setChallengeRound] = useState(0);
   const [pending, setPending] = useState(false);
 
   async function enter() {
@@ -114,10 +115,10 @@ function DemoButton({ hero = false }: { hero?: boolean }) {
 
   const label = pending ? 'Đang mở Xưởng Demo...' : hero ? 'Dùng thử Xưởng Demo ngay' : 'Dùng thử Xưởng Demo';
   if (!hero) return (
-    <button type="button" className="btn btn-sm" id="btn-login-demo-quick" onClick={enter} disabled={pending}>{label}</button>
+    <button type="button" className="btn btn-sm" id="btn-login-demo-quick" onClick={enter} disabled={pending} aria-busy={pending}>{label}</button>
   );
   return (
-    <button type="button" className="u002-btn" id="btn-demo-login" onClick={enter} disabled={pending}>
+    <button type="button" className="u002-btn" id="btn-demo-login" onClick={enter} disabled={pending} aria-busy={pending}>
     <span className="u002-fill" aria-hidden="true"></span>
     <span className="u002-txt u002-label">{label}</span>
     <span className="u002-orb" aria-hidden="true">
@@ -129,32 +130,46 @@ function DemoButton({ hero = false }: { hero?: boolean }) {
 }
 
 export function Hero() {
+  const auth = useContext(AuthContext)!;
   return (
     <section className="hero-light-band" aria-label="Giới thiệu ChốtMẫu">
       <div className="landing-wrap">
-        <section className="landing-hero">
-          <div>
+        <div className="landing-hero">
+          <div className="hero-copy-col">
+            <div className="hero-kicker">Cổng duyệt maket &amp; lệnh sản xuất cho xưởng in</div>
             {/* Lucian UX/UI Prompt #419 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#419 */}
             <HeroTitle />
             <p className="hero-sub" data-enter="" data-delay="90">
               Gửi 1 đường link qua Zalo để khách chạm ảnh hoặc PDF nhiều trang ghim chỗ sửa, ký tay khóa bản in và quét VietQR đặt cọc.
             </p>
-            <div className="actions-row" data-enter="" data-delay="135">
-              {/* Lucian UX/UI Prompt #002 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#002 */}
-              <MagneticDemo><DemoButton hero /></MagneticDemo>
-              <a href="/p/demo-tem-caphe" className="btn">Xem phiếu đã chốt →</a>
+            <div className="hero-cta-row" data-enter="" data-delay="115">
+              <button type="button" className="btn btn-primary" id="btn-hero-start" onClick={() => auth.jump("register")}>
+                Tạo xưởng miễn phí
+              </button>
+              <a className="btn" href="#demo">Xem phiếu mẫu thực tế ↓</a>
             </div>
             <div className="hero-facts-inline" data-enter="" data-delay="135">
               <span>Mở thẳng trên Zalo</span>
               <span>Khóa PIN 4 số</span>
               <span>In Lệnh SX khổ A4</span>
-              <SupportLink id="btn-zalo-support-hero">Zalo hỗ trợ cài mẫu</SupportLink>
+              <SupportLink id="btn-zalo-support-hero" className="hero-support-link">Zalo hỗ trợ cài mẫu →</SupportLink>
             </div>
           </div>
 
-          {/* Interactive Live Proof Frame (Figma/Linear App Window) */}
-          <HeroProof />
-        </section>
+          <div className="hero-preview-card" data-enter="" data-delay="90">
+            <div className="hero-preview-head">
+              <span className="hero-preview-title">Phiếu duyệt · Bảng hiệu Tiệm hoa Mộc Miên</span>
+              <span className="badge badge-approved">Bản 2 · Đã khóa Bản 1</span>
+            </div>
+            <div className="hero-preview-stage">
+              <img src="/artwork/moc-mien-v2.svg" alt="Mẫu bảng hiệu Tiệm hoa Mộc Miên trên bàn duyệt ChốtMẫu" width="640" height="320" />
+            </div>
+            <div className="hero-preview-foot">
+              <span className="text-xs text-muted">2 mặt bản vẽ · Chữ ký tay + VietQR cọc 1.500.000đ</span>
+              <a href="#demo" className="hero-preview-link">Chạm ghim &amp; xoay 3D thử ↓</a>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -205,18 +220,16 @@ export function Features() {
         <h2 className="section-title">Công cụ chuyên biệt cho xưởng in. <span className="muted">Đầy đủ từ tách PDF tới đối soát tiền cọc.</span></h2>
       </div>
 
-          {/* Lucian UX/UI Prompt #414 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#414 */}
-          <Announcement />
       <div className="bento-grid">
         <article className="bento-card bento-span-4" data-enter="" data-delay="0">
           <div>
-            <div className="bento-kicker">01 • MULTI-PAGE PREPRESS</div>
+            <div className="bento-kicker">01 · Dàn trang &amp; PDF</div>
             <h3 className="bento-title">Tách PDF 20 trang &amp; Ghim tọa độ đa mặt</h3>
             <p className="bento-desc">Tự động tách từng trang catalogue, menu hay file 2 mặt ngay trên trình duyệt. Khách chạm đúng tọa độ cần chỉnh sửa, thợ theo dõi tiến độ từng ghim mà không sót chi tiết.</p>
           </div>
           <div className="u214 u214-t">
             <div className="row-between" style={{ marginBottom: "10px" }}>
-              <span className="mono text-xs" style={{ fontWeight: "700" }}>CATALOGUE_V2.PDF • 6/20 TRANG</span>
+              <span className="mono text-xs" style={{ fontWeight: "700" }}>Catalogue_V2.pdf · 6/20 trang</span>
               <span className="badge badge-pending">2 ghim đang mở</span>
             </div>
             <div className="u214-br" aria-hidden="true">
@@ -227,7 +240,7 @@ export function Features() {
 
         <article className="bento-card bento-span-2" data-enter="" data-delay="45">
           <div>
-            <div className="bento-kicker">02 • BẢO VỆ FILE GỐC</div>
+            <div className="bento-kicker">02 · Bảo vệ file gốc</div>
             <h3 className="bento-title">Khóa PIN 4 số &amp; Watermark</h3>
             <p className="bento-desc">Chống tải trộm maket mang đi nơi khác báo giá; chặn truy cập URL ảnh trực tiếp từ máy chủ.</p>
           </div>
@@ -243,7 +256,7 @@ export function Features() {
 
         <article className="bento-card bento-span-2" data-enter="" data-delay="0">
           <div>
-            <div className="bento-kicker">03 • THU CỌC TỨC THÌ</div>
+            <div className="bento-kicker">03 · Thu cọc VietQR</div>
             <h3 className="bento-title">VietQR Tự Động</h3>
             <p className="bento-desc">Khách ký xong là hiện ngay mã VietQR điền sẵn số tiền cọc &amp; nội dung đối soát.</p>
           </div>
@@ -255,27 +268,27 @@ export function Features() {
 
         <article className="bento-card bento-span-2" data-enter="" data-delay="45">
           <div>
-            <div className="bento-kicker">04 • PHÂN QUYỀN 3 VAI TRÒ</div>
+            <div className="bento-kicker">04 · Phân quyền 3 vai trò</div>
             <h3 className="bento-title">Chủ / Kế toán / Thợ</h3>
             <p className="bento-desc">Tài khoản Thợ bị ẩn hoàn toàn giá tiền từ API; Kế toán xem giá và xác nhận tiền cọc.</p>
           </div>
           <div className="u214 u214-t">
             <div className="row-between">
               <div className="u214-av" aria-hidden="true"><i></i><i></i><i></i></div>
-              <span className="text-xs" style={{ fontWeight: "700" }}>Owner • Kế toán • Thợ</span>
+              <span className="text-xs" style={{ fontWeight: "700" }}>Chủ xưởng · Kế toán · Thợ</span>
             </div>
           </div>
         </article>
 
         <article className="bento-card bento-span-2" data-enter="" data-delay="90">
           <div>
-            <div className="bento-kicker">05 • XƯỞNG SẢN XUẤT</div>
+            <div className="bento-kicker">05 · Lệnh sản xuất</div>
             <h3 className="bento-title">Xuất Lệnh SX Khổ A4</h3>
             <p className="bento-desc">In bản A4 sạch nét kèm chữ ký khách, quy cách vật liệu, ghi chú thợ &amp; dấu xác nhận.</p>
           </div>
           <div className="bento-mini row-between">
-            <span className="mono" style={{ fontWeight: "700" }}>A4 WORK ORDER</span>
-            <span className="badge badge-locked">Print Ready</span>
+            <span className="mono" style={{ fontWeight: "700" }}>Lệnh in khổ A4</span>
+            <span className="badge badge-locked">Sẵn sàng in</span>
           </div>
         </article>
       </div>
@@ -292,45 +305,45 @@ export function Workflow() {
 
       <div className="workflow-diagram" id="workflow-diagram" aria-hidden="true">
         <svg viewBox="0 0 920 112" fill="none">
-          <path d="M196 56 H372" stroke="#cbd5e1" strokeWidth="2"/>
-          <path className="flow-draw-line" pathLength="1" d="M196 56 H372" stroke="#0F62FE" strokeWidth="2.5" strokeLinecap="round"/>
-          <path className="flow-signal" d="M196 56 H372" stroke="#60A5FA" strokeWidth="2" strokeLinecap="round"/>
-          <path d="M548 56 H724" stroke="#cbd5e1" strokeWidth="2"/>
-          <path className="flow-draw-line" pathLength="1" d="M548 56 H724" stroke="#059669" strokeWidth="2.5" strokeLinecap="round"/>
-          <path className="flow-signal" d="M548 56 H724" stroke="#34D399" strokeWidth="2" strokeLinecap="round"/>
+          <path d="M236 56 H350" stroke="#cbd5e1" strokeWidth="2"/>
+          <path className="flow-draw-line" pathLength="1" d="M236 56 H350" stroke="#0F62FE" strokeWidth="2.5" strokeLinecap="round"/>
+          <path className="flow-signal" d="M236 56 H350" stroke="#60A5FA" strokeWidth="2" strokeLinecap="round"/>
+          <path d="M570 56 H684" stroke="#cbd5e1" strokeWidth="2"/>
+          <path className="flow-draw-line" pathLength="1" d="M570 56 H684" stroke="#059669" strokeWidth="2.5" strokeLinecap="round"/>
+          <path className="flow-signal" d="M570 56 H684" stroke="#34D399" strokeWidth="2" strokeLinecap="round"/>
           <g className="workflow-node" data-step-index="0">
-            <rect x="20" y="20" width="176" height="72" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
-            <text x="108" y="50" textAnchor="middle" fill="#09090b" fontSize="14" fontWeight="700" fontFamily="sans-serif">1. Up PDF / Maket</text>
-            <text x="108" y="72" textAnchor="middle" fill="#52525b" fontSize="12" fontFamily="sans-serif">Tách tối đa 20 trang + PIN</text>
+            <rect x="16" y="20" width="220" height="72" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+            <text x="126" y="50" textAnchor="middle" fill="#09090b" fontSize="14" fontWeight="700" fontFamily="sans-serif">1. Tải PDF / Maket</text>
+            <text x="126" y="72" textAnchor="middle" fill="#52525b" fontSize="12" fontFamily="sans-serif">Tách tới 20 trang + PIN</text>
           </g>
           <g className="workflow-node" data-step-index="1">
-            <rect x="372" y="20" width="176" height="72" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+            <rect x="350" y="20" width="220" height="72" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
             <text x="460" y="50" textAnchor="middle" fill="#0F62FE" fontSize="14" fontWeight="700" fontFamily="sans-serif">2. Ghim sửa trực tiếp</text>
             <text x="460" y="72" textAnchor="middle" fill="#52525b" fontSize="12" fontFamily="sans-serif">Khách chạm ảnh qua Zalo</text>
           </g>
           <g className="workflow-node" data-step-index="2">
-            <rect x="724" y="20" width="176" height="72" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
-            <text x="812" y="50" textAnchor="middle" fill="#059669" fontSize="14" fontWeight="700" fontFamily="sans-serif">3. Ký chốt &amp; VietQR</text>
-            <text x="812" y="72" textAnchor="middle" fill="#047857" fontSize="12" fontFamily="sans-serif">In A4 &amp; nhận cọc ngay</text>
+            <rect x="684" y="20" width="220" height="72" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
+            <text x="794" y="50" textAnchor="middle" fill="#059669" fontSize="14" fontWeight="700" fontFamily="sans-serif">3. Ký chốt &amp; VietQR</text>
+            <text x="794" y="72" textAnchor="middle" fill="#047857" fontSize="12" fontFamily="sans-serif">In A4 &amp; nhận cọc ngay</text>
           </g>
         </svg>
       </div>
 
       <div className="steps-grid">
         <article className="step-card" data-step-index="0" data-enter="" data-delay="0">
-          <div className="step-num mono">01 • LÊN PHIẾU</div>
+          <div className="step-num mono">Bước 1 · Lên phiếu</div>
           <h3 style={{ margin: "0 0 8px", fontSize: "17px" }}>Up ảnh 2 mặt hoặc tách PDF tới 20 trang</h3>
           <p className="text-muted" style={{ margin: "0" }}>Tạo phiếu trong 30 giây, phủ chữ đóng dấu bảo vệ và đặt mã PIN 4 số cho mẫu độc quyền.</p>
         </article>
 
         <article className="step-card" data-step-index="1" data-enter="" data-delay="45">
-          <div className="step-num mono">02 • CHẠM ẢNH GÓP Ý</div>
+          <div className="step-num mono">Bước 2 · Chạm ảnh góp ý</div>
           <h3 style={{ margin: "0 0 8px", fontSize: "17px" }}>Gửi link Zalo để khách chấm đúng chỗ sửa</h3>
           <p className="text-muted" style={{ margin: "0" }}>Khách mở trên điện thoại không cần tài khoản, chạm đúng tọa độ ảnh để ghi chú và phản hồi.</p>
         </article>
 
         <article className="step-card" data-step-index="2" data-enter="" data-delay="90">
-          <div className="step-num mono">03 • KÝ CHỐT &amp; CỌC</div>
+          <div className="step-num mono">Bước 3 · Ký chốt &amp; đặt cọc</div>
           <h3 style={{ margin: "0 0 8px", fontSize: "17px" }}>Chốt lệnh A4 và bật mã VietQR tự động</h3>
           <p className="text-muted" style={{ margin: "0" }}>Khách tick 3 cam kết và ký tay để khóa bản V2, hệ thống bật ngay mã VietQR chuyển khoản đúng STK xưởng.</p>
         </article>
@@ -341,6 +354,7 @@ export function Workflow() {
 
 export function WorkshopAccess() {
   const auth = useContext(AuthContext)!;
+  const [challengeRound, setChallengeRound] = useState(0);
   const [pending, setPending] = useState<AuthTab | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>, mode: AuthTab) {
@@ -351,6 +365,7 @@ export function WorkshopAccess() {
     try {
       await studio[mode](values);
     } finally {
+      setChallengeRound(n => n + 1);
       setPending(null);
     }
   }
@@ -400,7 +415,6 @@ export function WorkshopAccess() {
 
         <div className="auth-shell">
           <div className="panel panel-ticket">
-            <div className="cmyk-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             <div className="panel-header">
               <span className="panel-title">Cổng Quản Lý Xưởng</span>
             </div>
@@ -427,7 +441,8 @@ export function WorkshopAccess() {
                   <label htmlFor="reg-password">Mật khẩu (tối thiểu 6 ký tự) *</label>
                   <PasswordField className="input" id="reg-password" name="password" minLength={6} required placeholder="Tối thiểu 6 ký tự" autoComplete="new-password"  />
                 </div>
-                <button type="submit" className="btn btn-accent btn-block" id="btn-submit-register" disabled={pending !== null}>{pending === "register" ? "Đang tạo xưởng..." : "Tạo không gian Xưởng riêng"}</button>
+                {auth.tab === "register" && <Challenge key={challengeRound} action="register" />}
+                <button type="submit" className="btn btn-accent btn-block" aria-busy={pending === "register"} id="btn-submit-register" disabled={pending !== null}>{pending === "register" ? "Đang tạo xưởng..." : "Tạo không gian Xưởng riêng"}</button>
               </form>
 
               <form id="form-login" onSubmit={event => submit(event, "login")} style={{ display: auth.tab === "login" ? "block" : "none" }}>
@@ -439,10 +454,9 @@ export function WorkshopAccess() {
                   <label htmlFor="login-password">Mật khẩu *</label>
                   <PasswordField className="input" id="login-password" name="password" required placeholder="Nhập mật khẩu" autoComplete="current-password"  />
                 </div>
-                <button type="submit" className="btn btn-primary btn-block" id="btn-submit-login" disabled={pending !== null}>{pending === "login" ? "Đang đăng nhập..." : "Đăng nhập vào Xưởng"}</button>
-                <div className="callout callout-info text-xs" style={{ marginTop: "12px", textAlign: "center" }}>
-                  Muốn xem thử ngay? Bấm <DemoButton /> để vào ngay không cần mật khẩu.
-                </div>
+                {auth.tab === "login" && <Challenge key={challengeRound} action="login" />}
+                <button type="submit" className="btn btn-primary btn-block" aria-busy={pending === "login"} id="btn-submit-login" disabled={pending !== null}>{pending === "login" ? "Đang đăng nhập..." : "Đăng nhập vào Xưởng"}</button>
+
               </form>
             </div>
           </div>
@@ -600,16 +614,12 @@ export function Footer() {
           </div>
           <div className="actions-row">
             <SupportLink className="btn" id="btn-zalo-support-footer">Hỗ trợ Zalo 1-1</SupportLink>
-            <MagneticButton type="button" className="btn btn-accent" id="btn-footer-create" onClick={() => auth.jump("register")}>Tạo xưởng miễn phí</MagneticButton>
+            <button type="button" className="btn btn-accent" id="btn-footer-create" onClick={() => auth.jump("register")}>Tạo xưởng miễn phí</button>
           </div>
         </div>
         <div className="row-between">
           <div><strong>ChốtMẫu</strong> — Nền tảng Phiếu Duyệt Mẫu &amp; Lệnh Sản Xuất dành cho xưởng in Việt Nam.</div>
           <div className="actions-row">
-            <a href="/p/demo-tra-sua-may">Phiếu đang sửa</a>
-            <span aria-hidden="true">|</span>
-            <a href="/p/demo-tem-caphe">Phiếu đã chốt + VietQR</a>
-            <span aria-hidden="true">|</span>
             <a href="#auth-card">Tạo xưởng</a>
           </div>
         </div>
@@ -650,6 +660,15 @@ export function Landing() {
           <WorkshopAccess />
           <Pricing />
           <FAQ />
+          <section id="demo" className="section-block">
+            <h2 className="section-title">Dùng thử ChốtMẫu</h2>
+            <HeroProof />
+            <div className="actions-row">
+              <MagneticDemo><DemoButton hero /></MagneticDemo>
+              <a className="btn" href="/p/demo-tra-sua-may">Mộc Miên · Phiếu đang sửa</a>
+              <a className="btn" href="/p/demo-tem-caphe">Trà sen Hồ Tây · Phiếu đã chốt</a>
+            </div>
+          </section>
         </div>
       </main>
       <Footer />

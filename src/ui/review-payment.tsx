@@ -43,9 +43,9 @@ export function Certificate({ project }: {project: ReviewProject}) {
     <div className="cert-box" style={{ marginBottom: 16 }}>
       <h2 className="panel-title">{project.title}</h2>
       <div className="row-between" style={{ marginBottom: 8 }}>
-        <div>
-          <strong className="text-success text-base">PHIẾU XÁC NHẬN CHỐT MẪU / LỆNH SẢN XUẤT</strong>
-          <span className="cert-code" style={{ marginLeft: 8 }}>
+        <div className="actions-row" style={{ gap: 8 }}>
+          <strong className="text-success text-base">Phiếu xác nhận chốt mẫu</strong>
+          <span className="cert-code">
             {approval.verification_code}
           </span>
         </div>

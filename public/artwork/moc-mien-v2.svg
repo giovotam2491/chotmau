@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="600" viewBox="0 0 1500 600">
+  <title>Bảng hiệu Tiệm hoa Mộc Miên — bản 2</title>
+  <defs>
+    <g id="petal">
+      <path fill="#b44131" d="M-6 -11C-29 -26 -51 -56 -45 -80C-39 -105 -10 -108 10 -97C27 -86 34 -67 24 -45C18 -30 9 -19 -6 -11Z"/>
+      <path fill="none" stroke="#812f28" stroke-width="2.4" stroke-linecap="round" d="M-4 -22Q-8 -51 -26 -76M2 -30Q10 -55 6 -71"/>
+    </g>
+    <g id="blossom">
+      <use href="#petal"/>
+      <use href="#petal" transform="rotate(72)"/>
+      <use href="#petal" transform="rotate(144)"/>
+      <use href="#petal" transform="rotate(216)"/>
+      <use href="#petal" transform="rotate(288)"/>
+      <circle r="14" fill="#3e3923"/>
+      <g fill="#f3c682">
+        <circle cx="-3" cy="-13" r="3.6"/><circle cx="7" cy="-8" r="3.5"/>
+        <circle cx="-9" cy="-4" r="3.5"/><circle cx="0" cy="3" r="3.6"/>
+        <circle cx="10" cy="6" r="3.4"/><circle cx="-6" cy="10" r="3.5"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="1500" height="600" fill="#fcf3e2"/>
+  <rect x="20" y="20" width="1460" height="560" fill="none" stroke="#52664f" stroke-width="2"/>
+  <g fill="#294a38">
+    <path d="M173 478Q237 408 250 322Q235 393 183 419Q171 393 212 367Q203 407 186 417Q237 383 245 325Q255 271 282 223L290 220Q262 275 254 329Q250 396 173 478Z"/>
+    <path d="M244 361Q267 306 318 308Q314 354 244 361ZM239 374Q196 366 183 333Q218 327 239 374Z"/>
+  </g>
+  <use href="#blossom" transform="translate(287 208) rotate(-12) scale(1.29)"/>
+  <g fill="#204737">
+    <text x="480" y="197" font-family="sans-serif" font-size="39" letter-spacing="11">TIỆM HOA</text>
+    <text x="465" y="383" font-family="Georgia, serif" font-size="190" textLength="862" lengthAdjust="spacingAndGlyphs">Mộc Miên</text>
+    <path d="M481 452H1316" fill="none" stroke="#61765a" stroke-width="2"/>
+    <text x="481" y="505" font-family="sans-serif" font-size="26" letter-spacing="5">HOA TƯƠI THEO MÙA</text>
+  </g>
+</svg>

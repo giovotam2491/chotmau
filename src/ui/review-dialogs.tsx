@@ -12,10 +12,11 @@ export function ReviewDialogs({
   error,
   versionNumber,
   openPins,
+  projectTitle, pageCount, pinError,
   clientName,
   clientPhone,
 }: ReturnType<typeof import('./review-forms').useReviewForms> & {
-  versionNumber?: number; openPins: number; clientName: string; clientPhone: string;
+  projectTitle: string; pageCount: number; versionNumber?: number; openPins: number; clientName: string; clientPhone: string;
 }) {
   const active = useActiveDialog();
   useLayoutEffect(() => {
@@ -69,6 +70,7 @@ export function ReviewDialogs({
                 placeholder="VD: Sửa số điện thoại thành 0988..., tăng cỡ chữ to hơn một chút."
               />
             </div>
+            {pinError && <p id="pin-submit-error" className="field-error" role="alert">{pinError}</p>}
             <div className="actions-end">
               <button type="button" className="btn" data-close-modal="modal-add-pin">
                 Hủy
@@ -108,6 +110,7 @@ export function ReviewDialogs({
             noValidate
           >
             <div className="callout callout-warn text-sm" style={{ marginBottom: '12px' }}>
+              <div id="approval-context"><strong>{projectTitle}</strong> · {pageCount} mặt · {openPins} góp ý còn mở</div>
               Sau khi bấm chốt, <strong id="approve-ver-label">Bản {versionNumber}</strong> sẽ được{' '}
               <strong>khóa mẫu</strong> để xưởng đưa vào sản xuất / cắt CNC / in ấn theo đúng bản này.
             </div>

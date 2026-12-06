@@ -54,15 +54,15 @@ export function MagneticDemo({ children }: React.PropsWithChildren) {
   </div>;
 }
 
-const lines = ['Khóa bản vẽ trước khi cắt máy,', 'thu cọc ngay khi khách ký chốt.'];
+const lines = ['Khóa bản vẽ trước khi cắt máy,', 'thu cọc ngay khi khách ký chốt'];
 export function HeroTitle() {
   let index = 0;
   return <h1 className="hero-title u419-title" data-enter="" data-delay="45" aria-label={lines.join(' ')}>
-    {lines.map((line, i) => {
+    {lines.map((line) => {
       const words = line.split(' ');
       return <span key={line} className="ln" aria-hidden="true">{words.map((word, j) =>
-        <Fragment key={j}>{j > 0 && ' '}<span className={'u419-w' + (i === lines.length - 1 && j >= words.length - 3 ? ' gr' : '')}>
-          <span style={{ '--i': index++ }}>{word}</span>
+        <Fragment key={j}>{j > 0 && ' '}<span className="u419-w">
+          <span style={{ '--i': index++ } as React.CSSProperties}>{word}</span>
         </span></Fragment>
       )}</span>;
     })}
@@ -72,7 +72,7 @@ export function HeroTitle() {
 const messages = [
   ['#quy-trinh', 'Tách file PDF tới 20 trang/bản', 'Xem quy trình'],
   ['#auth-card', 'Khóa link bằng PIN 4 số & Watermark', 'Bảo mật'],
-  ['/p/demo-tem-caphe', 'Ký chốt xong bật VietQR thu cọc ngay', 'Xem mẫu'],
+  ['#quy-trinh', 'Ký chốt bật ngay mã VietQR cọc', 'Xem quy trình'],
 ];
 
 export function Announcement() {
@@ -113,7 +113,7 @@ export function Announcement() {
       </button>
       <div className="u414-bd" inert={folded}>
         <div className="u414-msgs" onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
-          {messages.map(([href, label, action], i) => <a key={href} href={href} aria-hidden={i !== current}
+          {messages.map(([href, label, action], i) => <a key={label} href={href} aria-hidden={i !== current}
             tabIndex={i === current ? 0 : -1} className={'u414-m' + (i === current ? ' is-on' : i === outgoing ? ' is-out' : '')}>
             <span>{label}</span><b>{action} <i aria-hidden="true">→</i></b></a>)}
         </div>

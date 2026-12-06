@@ -58,3 +58,10 @@ export interface LockedProject {
   title: string;
   workspace: Pick<Workspace, 'name' | 'phone' | 'tagline'>;
 }
+
+export function proofWatermark(project: Pick<ReviewProject, 'watermark_enabled' | 'deposit_amount' | 'deposit_status' | 'status'>, workspaceName?: string) {
+  const visible = project.deposit_amount > 0
+    ? project.deposit_status !== 'confirmed' && project.status !== 'completed'
+    : !['approved','completed'].includes(project.status);
+  return project.watermark_enabled && visible ? 'MẪU DUYỆT — ' + (workspaceName || 'CHỐTMẪU') : '';
+}

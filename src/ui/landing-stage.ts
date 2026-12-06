@@ -1,11 +1,8 @@
 // ChốtMẫu Landing Stage Controller v15
 // - Cobalt/Slate Prepress Canvas with gsap.quickTo reticle
-// - Lazy-loaded Three.js 3D Signboard Proof + CMYK Satellites
 // - GSAP 3 + ScrollTrigger + Flip choreography (gpu-only, zero card tilt)
 
 import { reducedMotionQuery, finePointerQuery, clamp } from './landing-motion';
-import { disposeStage } from './landing-disposal';
-import { mount3DScene } from './landing-render';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Flip } from 'gsap/Flip';
@@ -21,168 +18,8 @@ const proofState = {
 };
 
 let isAuthViewVisibleFn = () => true;
-let showToastFn: (message: string, kind?: string) => void = () => {};
-let threePromise: Promise<typeof import('three')> | null = null;
-let stage3D: ReturnType<typeof mount3DScene> | null = null;
-let is3DOpen = false;
-let is3DBusy = false;
-let userChose2D = true;
-let pendingMountToken = 0;
 let gsapMM: gsap.MatchMedia | null = null;
 
-
-function shouldAutoMount3D() {
-  return false;
-}
-
-function hasWebGLSupport() {
-  try {
-    const probe = document.createElement('canvas');
-    return Boolean(
-      probe.getContext('webgl2', { failIfMajorPerformanceCaveat: false }) ||
-        probe.getContext('webgl', { failIfMajorPerformanceCaveat: false }) ||
-        probe.getContext('experimental-webgl')
-    );
-  } catch {
-    return false;
-  }
-}
-
-function dispose3D() {
-  if (!stage3D) return;
-  const scene = stage3D;
-  stage3D = null;
-  disposeStage(scene);
-}
-
-function set2DBoardVisibility(visible: boolean) {
-  const board2D = document.getElementById('hero-proof-board');
-  const wrap3D = document.getElementById('hero-3d-wrap');
-  const toggleBtn = document.querySelector<HTMLButtonElement>('#hero-toggle-3d');
-  const hintEl = document.getElementById('hero-proof-hint');
-
-  if (visible) {
-    if (board2D) {
-      board2D.removeAttribute('inert');
-      board2D.removeAttribute('aria-hidden');
-      board2D.classList.remove('is-hidden-stage');
-    }
-    if (wrap3D) wrap3D.hidden = true;
-    if (toggleBtn) {
-      toggleBtn.setAttribute('aria-pressed', 'false');
-      toggleBtn.textContent = '3D';
-    }
-    if (hintEl) {
-      hintEl.textContent = 'Chạm ghim #1, #2 hoặc bấm lên bảng để ghim thử';
-    }
-    is3DOpen = false;
-  } else {
-    if (board2D) {
-      board2D.setAttribute('inert', '');
-      board2D.setAttribute('aria-hidden', 'true');
-      board2D.classList.add('is-hidden-stage');
-    }
-    if (wrap3D) wrap3D.hidden = false;
-    if (toggleBtn) {
-      toggleBtn.setAttribute('aria-pressed', 'true');
-      toggleBtn.textContent = '2D';
-    }
-    if (hintEl) {
-      hintEl.textContent = 'Di chuột soi ánh sáng 3D hoặc bấm "2D" để quay lại ghim phẳng';
-    }
-    is3DOpen = true;
-  }
-}
-
-function close3DMode() {
-  is3DBusy = false;
-  const toggleBtn = document.querySelector<HTMLButtonElement>('#hero-toggle-3d');
-  if (toggleBtn) {
-    toggleBtn.disabled = false;
-    toggleBtn.removeAttribute('aria-busy');
-  }
-  dispose3D();
-  set2DBoardVisibility(true);
-}
-
-async function open3DScene({ isAuto = false } = {}) {
-  if (is3DBusy || is3DOpen) return false;
-  const toggleBtn = document.querySelector<HTMLButtonElement>('#hero-toggle-3d');
-  const wrap3D = document.getElementById('hero-3d-wrap');
-  const stageEl = document.getElementById('hero-proof-stage');
-  if (!toggleBtn || !wrap3D || !stageEl) return false;
-
-  if (!hasWebGLSupport()) {
-    if (!isAuto) {
-      close3DMode();
-      showToastFn('Trình duyệt chưa hỗ trợ WebGL 3D — đang hiển thị bản ghim 2D.', 'error');
-    }
-    return false;
-  }
-
-  const mountToken = ++pendingMountToken;
-  is3DBusy = true;
-  toggleBtn.disabled = true;
-  toggleBtn.setAttribute('aria-busy', 'true');
-  toggleBtn.textContent = 'Đang mở 3D...';
-
-  try {
-    if (!threePromise) {
-      threePromise = import('three');
-    }
-    const artwork = document.getElementById('hero-sign-face');
-    if (!(artwork instanceof HTMLImageElement)) throw new Error('Missing artwork');
-    const [THREE] = await Promise.all([threePromise, artwork.decode()]);
-    if (
-      mountToken !== pendingMountToken ||
-      userChose2D ||
-      (isAuthViewVisibleFn && !isAuthViewVisibleFn()) ||
-      (isAuto && reducedMotionQuery.matches)
-    ) {
-      if (mountToken === pendingMountToken) {
-        set2DBoardVisibility(true);
-      }
-      return false;
-    }
-    stage3D = mount3DScene(THREE, wrap3D, stageEl, artwork, {
-      proofState, isOpen: () => is3DOpen, isVisible: isAuthViewVisibleFn, close: close3DMode, toast: showToastFn,
-    });
-    set2DBoardVisibility(false);
-    stage3D.handleResize();
-    stage3D.syncLoop();
-    return true;
-  } catch {
-    threePromise = null;
-    if (mountToken === pendingMountToken) {
-      close3DMode();
-      if (!isAuto) {
-        showToastFn('Trình duyệt chưa hỗ trợ WebGL 3D — đang hiển thị bản ghim 2D.', 'error');
-      }
-    }
-    return false;
-  } finally {
-    if (mountToken === pendingMountToken) {
-      is3DBusy = false;
-      toggleBtn.disabled = false;
-      toggleBtn.removeAttribute('aria-busy');
-      if (!is3DOpen && toggleBtn.getAttribute('aria-pressed') !== 'true') {
-        toggleBtn.textContent = '3D';
-      }
-    }
-  }
-}
-
-function handleToggle3DClick() {
-  if (is3DBusy) return;
-  if (is3DOpen) {
-    userChose2D = true;
-    pendingMountToken += 1;
-    close3DMode();
-    return;
-  }
-  userChose2D = false;
-  open3DScene({ isAuto: false });
-}
 
 function initWorkflowHoverSync(signal: AbortSignal) {
   const diagram = document.getElementById('workflow-diagram');
@@ -637,30 +474,8 @@ function setupGsapLanding() {
   ScrollTrigger.refresh();
 }
 
-export function exit3DFor2DPins() {
-  userChose2D = true;
-  pendingMountToken += 1;
-  if (is3DOpen || stage3D || is3DBusy) {
-    close3DMode();
-    return true;
-  }
-  return false;
-}
-
-export function initLandingStage({ isAuthViewVisible, showToast }: { isAuthViewVisible?: () => boolean; showToast?: typeof showToastFn } = {}) {
-  if (typeof isAuthViewVisible === 'function') {
-    isAuthViewVisibleFn = isAuthViewVisible;
-  }
-  if (typeof showToast === 'function') {
-    showToastFn = showToast;
-  }
-
-  const toggleBtn = document.querySelector<HTMLButtonElement>('#hero-toggle-3d');
-  if (toggleBtn && !toggleBtn.dataset.bound3d) {
-    toggleBtn.dataset.bound3d = '1';
-    toggleBtn.addEventListener('click', handleToggle3DClick);
-  }
-
+export function initLandingStage({ isAuthViewVisible }: { isAuthViewVisible?: () => boolean } = {}) {
+  if (isAuthViewVisible) isAuthViewVisibleFn = isAuthViewVisible;
   const bindings = new AbortController();
   initWorkflowHoverSync(bindings.signal);
 
@@ -669,29 +484,19 @@ export function initLandingStage({ isAuthViewVisible, showToast }: { isAuthViewV
     setupGsapLanding();
   }
 
-  if (shouldAutoMount3D()) {
-    open3DScene({ isAuto: true });
-  }
 
   return {
     hasGsap,
     dispose() {
       bindings.abort();
-      toggleBtn?.removeEventListener('click', handleToggle3DClick);
-      if (toggleBtn) delete toggleBtn.dataset.bound3d;
       syncLandingStage(false);
       isAuthViewVisibleFn = () => false;
-      showToastFn = () => {};
     },
   };
 }
 
 export function syncLandingStage(authVisible: boolean) {
   if (!authVisible) {
-    pendingMountToken += 1;
-    if (is3DOpen || stage3D || is3DBusy) {
-      close3DMode();
-    }
     teardownGsapLanding();
     return;
   }
@@ -703,10 +508,6 @@ export function syncLandingStage(authVisible: boolean) {
       ScrollTrigger.refresh();
     }
   }
-  if (shouldAutoMount3D()) {
-    open3DScene({ isAuto: true });
-  }
-  stage3D?.syncLoop?.();
 }
 
 export function notifyProofState({ wmOn, approved }: Partial<typeof proofState> = {}) {
@@ -726,22 +527,7 @@ export function notifyProofState({ wmOn, approved }: Partial<typeof proofState> 
     }
   }
 
-  if (!stage3D) return;
-  stage3D.wmMesh.visible = proofState.wmOn;
-  stage3D.stampGroup.visible = proofState.approved;
 
-  if (proofState.approved && !prevApproved && !reducedMotionQuery.matches && gsap) {
-    stage3D.stampTween?.kill();
-    stage3D.stampTween = gsap.fromTo(
-      stage3D.stampGroup.scale,
-      { x: 1.35, y: 1.35, z: 1.35 },
-      { x: 1, y: 1, z: 1, duration: 0.24, ease: 'back.out(1.7)' }
-    );
-  }
-
-  if (reducedMotionQuery.matches || !stage3D.renderer.xr?.isPresenting) {
-    stage3D.renderOnce();
-  }
 }
 
 export function animatePriceSwap(activeBtn: HTMLElement | null, priceEl: HTMLElement | null) {
