@@ -47,7 +47,20 @@ export function ReviewPreview({page, tea, watermark}: {page: DesignPage; tea: bo
       dialog.current?.showModal();
       setOpen(true);
     }}>Xem 3D</button>
-    {createPortal(<dialog ref={dialog} onClose={() => setOpen(false)} className="proof-preview-dialog" aria-label={'Xem 3D · ' + page.label}>
+    {createPortal(<dialog
+      ref={dialog}
+      onClose={() => setOpen(false)}
+      className="proof-preview-dialog"
+      aria-label={'Xem 3D · ' + page.label}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      onClick={e => {
+        if ('closedBy' in HTMLDialogElement.prototype || e.target !== e.currentTarget) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+          e.currentTarget.close();
+        }
+      }}
+    >
       <div className="row-between"><strong>{page.label} · 3D</strong>
         <button autoFocus type="button" className="btn btn-sm" onClick={() => dialog.current?.close()}>Đóng</button>
       </div>
@@ -59,7 +72,7 @@ export function ReviewPreview({page, tea, watermark}: {page: DesignPage; tea: bo
         <div aria-hidden={rendered} className="proof-preview-object" style={{visibility: rendered ? 'hidden' : 'visible', transform: 'rotateX(5deg) rotateY('+angle+'deg)'}}>
           <div className="proof-preview-edge" />
           {round && Array.from({length: 8}, (_,i) => <div key={i} className="proof-preview-rim" style={{transform:'translateZ(-'+(i+1)+'px)'}} />)}
-          <div className="proof-preview-face"><img ref={artwork} src={page.image_path} alt={page.label} draggable={false} />
+          <div className="proof-preview-face"><img ref={artwork} src={page.image_path} alt={page.label} fetchPriority="low" draggable={false} />
             {watermark && <span>{watermark}</span>}
           </div>
         </div>

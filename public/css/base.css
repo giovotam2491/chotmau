@@ -541,6 +541,11 @@ button, input, select, textarea {
   box-shadow: 0 0 0 3px var(--cm-accent-soft);
 }
 
+:is(.input, .select, .textarea):user-invalid {
+  border-color: var(--cm-danger);
+  background-color: color-mix(in srgb, var(--cm-danger) 5%, var(--cm-surface));
+}
+
 .textarea {
   resize: vertical;
   min-height: 76px;

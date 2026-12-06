@@ -162,7 +162,7 @@ export function Hero() {
               <span className="badge badge-approved">Bản 2 · Đã khóa Bản 1</span>
             </div>
             <div className="hero-preview-stage">
-              <img src="/artwork/moc-mien-v2.svg" alt="Mẫu bảng hiệu Tiệm hoa Mộc Miên trên bàn duyệt ChốtMẫu" width="640" height="320" />
+              <img src="/artwork/moc-mien-v2.svg" alt="Mẫu bảng hiệu Tiệm hoa Mộc Miên trên bàn duyệt ChốtMẫu" width="640" height="320" fetchPriority="high" />
             </div>
             <div className="hero-preview-foot">
               <span className="text-xs text-muted">2 mặt bản vẽ · Chữ ký tay + VietQR cọc 1.500.000đ</span>

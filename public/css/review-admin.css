@@ -249,6 +249,8 @@ body.review-page-pad.has-mobile-bar {
   padding: 12px 14px;
   margin-bottom: 8px;
   box-shadow: var(--cm-shadow-xs);
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 92px;
   transition: border-color 140ms ease;
 }
 .adm-ws-card:hover,

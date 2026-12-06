@@ -132,6 +132,7 @@ export function Artwork({
               className="artwork-img"
               src={page.image_path}
               alt={page.label + ' - Bản ' + version.version_number}
+              fetchPriority="high"
               draggable={false}
               onPointerDown={(e) => {
                 start.current = { x: e.clientX, y: e.clientY };

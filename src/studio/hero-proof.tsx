@@ -118,7 +118,7 @@ export function HeroProof() {
                     <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
                     <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
                   </div>
-                  <img className="hero-sign-face" id="hero-sign-face" src="/artwork/moc-mien-v2.svg" width="1500" height="600" alt="Bảng hiệu Tiệm hoa Mộc Miên nền kem, chữ xanh lá và hoa mộc miên đỏ" draggable="false" />
+                  <img className="hero-sign-face" id="hero-sign-face" src="/artwork/moc-mien-v2.svg" width="1500" height="600" loading="lazy" alt="Bảng hiệu Tiệm hoa Mộc Miên nền kem, chữ xanh lá và hoa mộc miên đỏ" draggable="false" />
                   <button type="button" className={`pin-marker draft${highlight === 1 ? " highlighted" : ""}`} onClick={e => select(e,1)} data-hero-pin="1" style={{ "--pin-x": "84%", "--pin-y": "28%" } as React.CSSProperties} aria-label="Xem ghim #1">1</button>
                   <button type="button" className={`pin-marker studio${highlight === 2 ? " highlighted" : ""}`} onClick={e => select(e,2)} data-hero-pin="2" style={{ "--pin-x": "18%", "--pin-y": "74%" } as React.CSSProperties} aria-label="Xem ghim #2">2</button>
                   {point && <button key={point.seq} type="button" className={`pin-marker draft${highlight === 3 ? " highlighted" : ""}`} aria-label="Ghim thử #3 của bạn" style={{left: point.x+"%", top: point.y+"%"}} onClick={e => select(e,3)}>3</button>}

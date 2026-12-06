@@ -220,6 +220,7 @@ function Confirm({ action, close }: { action: Action; close: () => void }) {
       ref={dialog}
       id="modal-adm-confirm"
       className="modal-backdrop open"
+      {...({ closedby: busy ? 'none' : 'any' } as Record<string, string>)}
       style={{
         width: '100%',
         maxWidth: 'none',

@@ -178,6 +178,8 @@
   gap: 10px;
   align-items: center;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 84px;
   transition: background-color 140ms ease, border-left-color 140ms ease;
 }
 .project-item:last-child {
