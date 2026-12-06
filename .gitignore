@@ -44,3 +44,6 @@ vault/
 !/tsconfig.server.json
 !/tsconfig.test.json
 __pycache__/
+!/docs/
+/docs/*
+!/docs/deployment.md

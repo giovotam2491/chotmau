@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@payos/node':
+        specifier: 2.0.6
+        version: 2.0.6
       '@sentry/node':
         specifier: ^11.18.0
         version: 11.18.0
@@ -275,6 +278,9 @@ packages:
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
+
+  '@payos/node@2.0.6':
+    resolution: {integrity: sha512-NPJWzknZwd19xJlndkHoauH4nOPH0f2Uz+JYNG6k45e0aMq65Mj6aS6xPpFx5xDegSa4tmG1B1Gxc9RdEgu5cg==}
 
   '@playwright/test@1.65.1':
     resolution: {integrity: sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw==}
@@ -903,6 +909,8 @@ snapshots:
   '@oxc-project/types@0.152.0': {}
 
   '@oxc-project/types@0.160.0': {}
+
+  '@payos/node@2.0.6': {}
 
   '@playwright/test@1.65.1':
     dependencies:

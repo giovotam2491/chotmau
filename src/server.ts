@@ -14,6 +14,7 @@ import {
   getClientIp,
   loadOrCreateAdminKey,
 } from './http.js';
+import { createPaymentService, livePaymentConfig, paymentHistory } from './payos.js';
 import { createAdminRoutes } from './admin-routes.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -56,6 +57,10 @@ export function createApp({
   const shareLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 120 });
   const shareWriteLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30 });
   const uploadLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
+
+  const paymentConfig = livePaymentConfig();
+  const payments = paymentConfig && createPaymentService(store, paymentConfig.provider, paymentConfig.origin);
+  const paymentLimiter = createRateLimiter({ windowMs: 60000, max: 10 });
 
   const handleAdmin = createAdminRoutes({ db, store, authLimiter, dataDir, resolvedAdminKey });
 
@@ -329,7 +334,28 @@ export function createApp({
       }
 
       if (pathname === '/api/billing/info' && method === 'GET') {
-        return sendJson(res, 200, { billing: store.getPublicBillingConfig() });
+        return sendJson(res, 200, { billing: { ...store.getPublicBillingConfig(), payosEnabled: Boolean(payments) } });
+      }
+
+      if (pathname.startsWith('/api/billing/payos/')) {
+        if (!payments) return sendError(res, 503, 'Thanh toán payOS chưa được bật.');
+        if (pathname === '/api/billing/payos/webhook' && method === 'POST') {
+          await payments.webhook(await readJsonBody(req));
+          return sendJson(res, 200, { ok: true });
+        }
+        const ws = requireWorkspace(req, res);
+        if (!ws) return;
+        if (pathname === '/api/billing/payos/orders' && method === 'GET') {
+          return sendJson(res, 200, { orders: paymentHistory(store, ws, Number(url.searchParams.get('offset') || 0)) });
+        }
+        if (!paymentLimiter(ws.id)) return sendError(res, 429, 'Vui lòng đợi một phút trước khi tiếp tục.');
+        if (pathname === '/api/billing/payos/checkout' && method === 'POST') {
+          return sendJson(res, 200, await payments.checkout(ws, await readJsonBody(req)));
+        }
+        if (pathname === '/api/billing/payos/reconcile' && method === 'POST') {
+          return sendJson(res, 200, await payments.reconcile(ws, (await readJsonBody(req)).orderCode));
+        }
+        return sendError(res, 404, 'Không tìm thấy thao tác thanh toán.');
       }
 
       if (pathname === '/api/billing/request-upgrade' && method === 'POST') {

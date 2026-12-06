@@ -29,6 +29,7 @@ export function openPostgres() {
     client.querySync('SELECT pg_advisory_xact_lock(73184519)');
     if (!client.querySync<{ existing: string | null }>("SELECT to_regclass('public.workspaces') AS existing")[0].existing) {
       client.querySync(schema);
+      client.querySync(readFileSync(path.join(rootDir, 'src/postgres/002_payos_orders.sql'), 'utf8'));
     }
     // Older releases stored the 48-character cookie itself. Convert those rows
     // under the startup lock so existing cookies survive the upgrade.
