@@ -113,7 +113,12 @@ export function streamUploadToFile(
         fail(exceedError ? exceedError() : new Error('File tải lên vượt quá giới hạn 25MB'));
         return;
       }
-      ws.write(chunk);
+      if (!ws.write(chunk)) {
+        req.pause();
+        ws.once('drain', () => {
+          if (!settled) req.resume();
+        });
+      }
     });
 
     req.on('end', () => {
@@ -188,19 +193,40 @@ export function validateUploadedFile(ext: string, filePath: string) {
 }
 
 export function serveFile(res: http.ServerResponse, filePath: string, extraHeaders: http.OutgoingHttpHeaders = {}, method = 'GET') {
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not found');
+  const stream = fs.createReadStream(filePath);
+  res.once('close', () => stream.destroy());
+  stream.on('error', (err) => {
+    if (res.destroyed) return;
+    if (res.headersSent) {
+      res.destroy(err);
       return;
     }
-    const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-store',
-      ...extraHeaders,
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+  });
+  stream.once('open', (fd) => {
+    fs.fstat(fd, (err, stat) => {
+      if (res.destroyed) return;
+      if (err || !stat.isFile()) {
+        stream.destroy();
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Content-Length': stat.size,
+        'Cache-Control': 'no-store',
+        ...extraHeaders,
+      });
+      if (method === 'HEAD') {
+        stream.destroy();
+        res.end();
+        return;
+      }
+      stream.pipe(res);
     });
-    res.end(method === 'HEAD' ? undefined : content);
   });
 }
 
