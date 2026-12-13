@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import http from 'node:http';
+import net from 'node:net';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,10 +9,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import type { ResponseFields } from './response-fields.js';
 import { openPostgres } from '../src/postgres/database.js';
+import { StoreBase } from '../src/store-base.js';
 import { createApp } from '../src/server.js';
 import type { PaymentProvider } from '../src/payos.js';
 import { runBackupSnapshot, restoreBackupSnapshot } from '../src/backup.js';
 import { createSentryReporter } from '../src/sentry.js';
+import { liveOtpMailer, smtpOtpMailer, type OtpEmailMessage } from '../src/otp.js';
 
 async function enrollTestOwner(baseUrl: string, key: string) {
   const post = <K extends keyof ResponseFields = never>(route: string, body: object) => reqJson<K>(baseUrl, '/api/admin/' + route, { method: 'POST', body: JSON.stringify(body) });
@@ -70,7 +73,7 @@ async function startTestServer(options: Parameters<typeof createApp>[0] = {}) {
       postgresDbs.push(name);
       process.env[key] = name;
     }
-    ({ server, db, adminKey, uploadsDir } = createApp({ dataDir: tempDir, adminKey: 'test-admin-secret-key', ...options }));
+    ({ server, db, adminKey, uploadsDir } = createApp({ dataDir: tempDir, adminKey: 'test-admin-secret-key', otpMailer: null, ...options }));
     await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   } catch (error) {
     db?.close();
@@ -114,7 +117,6 @@ async function reqJson<K extends keyof ResponseFields = never>(baseUrl: string, 
 test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End Proofing', async () => {
   const { baseUrl, db, adminKey, cleanup } = await startTestServer();
   try {
-    // 1. Health & unauthenticated guard
     const health = await reqJson<'ok'>(baseUrl, '/api/health');
     assert.equal(health.status, 200);
     assert.equal(health.data.ok, true);
@@ -122,7 +124,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     const unauthProjects = await reqJson(baseUrl, '/api/projects');
     assert.equal(unauthProjects.status, 401);
 
-    // 2. Demo login works and shows 2 seeded projects
     const demoLogin = await reqJson(baseUrl, '/api/auth/demo', { method: 'POST' });
     assert.equal(demoLogin.status, 200);
     assert.ok(demoLogin.setCookie.includes('chotmau_sid='));
@@ -133,7 +134,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(demoList.data.projects.length, 2);
     const demoProjectId = demoList.data.projects[0].id;
 
-    // 3. Register a brand new independent Studio B
     const regB = await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({
@@ -141,19 +141,18 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
         phone: '0987654321',
         email: 'saoviet@example.com',
         password: 'secret123',
+        privacyConsent: '1',
       }),
     });
     assert.equal(regB.status, 201);
     const cookieB = regB.setCookie.split(';')[0];
 
-    // Studio B sees 0 projects & CANNOT access Studio Demo's project
     const listB = await reqJson<'projects'>(baseUrl, '/api/projects', {}, cookieB);
     assert.equal(listB.data.projects.length, 0);
 
     const crossAccess = await reqJson(baseUrl, `/api/projects/${demoProjectId}`, {}, cookieB);
     assert.equal(crossAccess.status, 404);
 
-    // 4. Studio B uploads SVG & creates project #1
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"></svg>';
     const uploadRes = await fetch(`${baseUrl}/api/upload`, {
       method: 'POST',
@@ -184,7 +183,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     const v1 = project.versions[0];
     const token = project.share_token;
 
-    // 5. Public client adds pin comment via share endpoint (no login needed!)
     const pinRes = await reqJson<'annotation'>(baseUrl, `/api/share/${token}/annotations`, {
       method: 'POST',
       body: JSON.stringify({
@@ -201,7 +199,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     const afterPin = await reqJson<'project'>(baseUrl, `/api/share/${token}`);
     assert.equal(afterPin.data.project.status, 'changes_requested');
 
-    // Studio A (Demo) CANNOT toggle Studio B's annotation
     const crossPatch = await reqJson(
       baseUrl,
       `/api/annotations/${pinRes.data.annotation.id}`,
@@ -210,7 +207,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(crossPatch.status, 404);
 
-    // Studio B resolves pin & uploads V2 -> V1 locks
     const resolveRes = await reqJson(
       baseUrl,
       `/api/annotations/${pinRes.data.annotation.id}`,
@@ -229,7 +225,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(v2Res.data.project.versions[0].is_locked, true);
     assert.equal(v2Res.data.project.versions[1].is_locked, false);
 
-    // 6. Client approves latest V2 with signature
     const v2 = v2Res.data.project.versions[1];
     const approveRes = await reqJson<'project'>(baseUrl, `/api/share/${token}/approve`, {
       method: 'POST',
@@ -245,7 +240,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(approveRes.data.project.status, 'approved');
     assert.match(approveRes.data.project.approval.verification_code, /^CM-[A-F0-9]{6}$/);
 
-    // 7. Free plan limit: Studio B creates #2..#5, then #6 is blocked with 402
     for (const num of [2, 3, 4, 5]) {
       const r = await reqJson(
         baseUrl,
@@ -271,7 +265,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(blocked6.status, 402);
     assert.equal(blocked6.data.code, 'PLAN_LIMIT_REACHED');
 
-    // 8. Studio B requests Pro upgrade
     const upgRes = await reqJson<'workspace'>(
       baseUrl,
       '/api/billing/request-upgrade',
@@ -284,7 +277,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(upgRes.status, 200);
     assert.ok(upgRes.data.workspace.pending_upgrade);
 
-    // 9. Public static pages OK; direct /uploads/ must be closed (404)
     for (const p of ['/', '/p/demo-tra-sua-may', '/css/tokens.css', '/css/base.css', '/dist/index.js', '/dist/review.js']) {
       const pageRes = await fetch(`${baseUrl}${p}`);
       assert.equal(pageRes.status, 200, `Expected 200 for ${p}`);
@@ -292,7 +284,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     const directUploadRes = await fetch(`${baseUrl}/uploads/demo-banghieu-v2.svg`);
     assert.equal(directUploadRes.status, 404);
 
-    // Protected media endpoint works with valid studio session or share token, includes CSP sandbox
     const studioMediaOk = await fetch(`${baseUrl}${created.data.project.versions[0].image_path}`, {
       headers: { Cookie: cookieB },
     });
@@ -305,7 +296,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     });
     assert.equal(studioMediaCross.status, 404);
 
-    // 10. Audit security checks: SVG XSS rejected, bad PNG magic rejected, external imagePath rejected, 0% coords preserved
     const xssSvg = await fetch(`${baseUrl}/api/upload`, {
       method: 'POST',
       headers: { 'Content-Type': 'image/svg+xml', Cookie: cookieB },
@@ -331,7 +321,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(extImg.status, 400);
 
-    // 11. VietQR deposit flow + 0% pin coordinate + non-PNG signature rejection
     const wsUpdate = await reqJson<'workspace'>(
       baseUrl,
       '/api/workspace',
@@ -448,13 +437,13 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(confDep.status, 200);
     assert.equal(confDep.data.project.deposit_status, 'confirmed');
 
-    // 12. PIN-locked share link, edit specs, duplicate, rotate token, cancel, change-password & delete account
     const studioCReg = await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({
         name: 'Xưởng C',
         email: 'xuongc@example.com',
         password: 'password123',
+        privacyConsent: '1',
       }),
     });
     assert.equal(studioCReg.status, 201);
@@ -490,7 +479,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(pinPrj.has_pin, true);
     assert.equal(pinPrj.spec_size, 'A4 (21x29.7cm)');
 
-    // Share link is locked until PIN unlocked
     const lockedGet = await reqJson<'project'>(baseUrl, `/api/share/${pinPrj.share_token}`);
     assert.equal(lockedGet.status, 200);
     assert.equal(lockedGet.data.project.lockedByPin, true);
@@ -518,7 +506,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     });
     assert.equal(shareMediaOk.status, 200);
 
-    // Edit project specs
     const edited = await reqJson<'project'>(
       baseUrl,
       `/api/projects/${pinPrj.id}`,
@@ -531,14 +518,12 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(edited.status, 200);
     assert.equal(edited.data.project.spec_quantity, '1.000 cuốn');
 
-    // Rotate share token invalidates old link
     const rotated = await reqJson<'project'>(baseUrl, `/api/projects/${pinPrj.id}/rotate-token`, { method: 'POST' }, cookieC);
     assert.equal(rotated.status, 200);
     assert.notEqual(rotated.data.project.share_token, pinPrj.share_token);
     const oldTokenRes = await reqJson(baseUrl, `/api/share/${pinPrj.share_token}`);
     assert.equal(oldTokenRes.status, 404);
 
-    // Duplicate & cancel
     const dupRes = await reqJson<'project'>(baseUrl, `/api/projects/${pinPrj.id}/duplicate`, { method: 'POST' }, cookieC);
     assert.equal(dupRes.status, 201);
     const cancelRes = await reqJson<'project'>(
@@ -550,7 +535,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(cancelRes.status, 200);
     assert.equal(cancelRes.data.project.status, 'cancelled');
 
-    // Change password invalidates old session & delete account cleans up
     const cpRes = await reqJson(
       baseUrl,
       '/api/auth/change-password',
@@ -563,13 +547,13 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     const oldSessFail = await reqJson(baseUrl, '/api/projects', {}, cookieC);
     assert.equal(oldSessFail.status, 401);
 
-    // 13. Sprint 5: Multi-page proofing, specFinishing/installAddress, HEAD media, Staff RBAC, Demo reset & local pdf.js
     const studioDReg = await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({
         name: 'Xưởng D Đa Trang',
         email: 'xuongd@example.com',
         password: 'password123',
+        privacyConsent: '1',
       }),
     });
     assert.equal(studioDReg.status, 201);
@@ -617,7 +601,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(multiPrj.versions[0].pages.length, 2);
     const page2Id = multiPrj.versions[0].pages[1].id;
 
-    // HEAD /api/media/share/... returns 200
     const shareMulti = await reqJson<'project'>(baseUrl, `/api/share/${multiPrj.share_token}`);
     assert.equal(shareMulti.status, 200);
     const headMedia = await fetch(`${baseUrl}${shareMulti.data.project.versions[0].pages[1].image_path}`, {
@@ -625,7 +608,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     });
     assert.equal(headMedia.status, 200);
 
-    // Pin on page 2
     const page2Pin = await reqJson<'annotation'>(baseUrl, `/api/share/${multiPrj.share_token}/annotations`, {
       method: 'POST',
       body: JSON.stringify({
@@ -640,7 +622,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(page2Pin.status, 201);
     assert.equal(page2Pin.data.annotation.page_id, page2Id);
 
-    // Owner creates staff account
     const createStaff = await reqJson<'member'>(
       baseUrl,
       '/api/members',
@@ -657,7 +638,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(createStaff.status, 201);
     assert.equal(createStaff.data.member.role, 'staff');
 
-    // Staff logs in
     const staffLogin = await reqJson<'workspace'>(baseUrl, '/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email: 'tuan.staff@example.com', password: 'staffpass123' }),
@@ -666,7 +646,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(staffLogin.data.workspace.current_member.role, 'staff');
     const staffCookie = staffLogin.setCookie.split(';')[0];
 
-    // Staff allowed: add annotation with own name in author
     const staffNote = await reqJson(
       baseUrl,
       `/api/versions/${multiPrj.versions[0].id}/annotations`,
@@ -683,7 +662,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(staffNote.status, 201);
 
-    // Staff forbidden (403) on owner-only routes
     const staffPutWs = await reqJson(
       baseUrl,
       '/api/workspace',
@@ -714,7 +692,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(staffDelAcc.status, 403);
 
-    // Staff changes own password: owner session still works, old staff session rejected
     const staffCp = await reqJson(
       baseUrl,
       '/api/auth/change-password',
@@ -727,7 +704,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     const ownerStillOk = await reqJson(baseUrl, '/api/projects', {}, ownerDCookie);
     assert.equal(ownerStillOk.status, 200);
 
-    // Demo workspace quota exemption + reset endpoint
     const demoReset = await reqJson(baseUrl, '/api/auth/demo/reset', { method: 'POST' }, demoCookie);
     assert.equal(demoReset.status, 200);
     const demoListAfterReset = await reqJson<'projects'>(baseUrl, '/api/projects', {}, demoCookie);
@@ -736,8 +712,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.ok(demo1);
     assert.equal(demo1.status, 'pending_review');
 
-    // 14. Sprint 6: Real PNG signature validation, SVG/PNG upload hardening, PIN rotation cookie invalidation,
-    // strict financial RBAC, deposit gating, replies, hidePrice, internalNote & delete cleanup
     const slashXssSvg = await fetch(`${baseUrl}/api/upload`, {
       method: 'POST',
       headers: { 'Content-Type': 'image/svg+xml', Cookie: ownerDCookie },
@@ -775,7 +749,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(s6Prj.internal_note, 'Xuất kẽm 4 màu CMYK');
     assert.equal(s6Prj.hide_price, true);
 
-    // Unlock with PIN 1357
     const unlock1 = await reqJson(baseUrl, `/api/share/${s6Prj.share_token}/unlock`, {
       method: 'POST',
       body: JSON.stringify({ pin: '1357' }),
@@ -785,11 +758,9 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
 
     const shareUnlocked = await reqJson<'project'>(baseUrl, `/api/share/${s6Prj.share_token}`, {}, pinCookie1);
     assert.equal(shareUnlocked.data.project.lockedByPin, false);
-    // hidePrice & internalNote masked for client
     assert.equal(shareUnlocked.data.project.total_amount, 0);
     assert.equal(shareUnlocked.data.project.internal_note, '');
 
-    // Changing PIN invalidates pinCookie1 immediately
     const changePinRes = await reqJson(
       baseUrl,
       `/api/projects/${s6Prj.id}`,
@@ -806,7 +777,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     });
     const pinCookie2 = unlock2.setCookie.split(';')[0];
 
-    // Confirm deposit blocked before client approves
     const prematureDeposit = await reqJson(
       baseUrl,
       `/api/projects/${s6Prj.id}/confirm-deposit`,
@@ -815,7 +785,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(prematureDeposit.status, 400);
 
-    // Fake base64 PNG signature ("AAAA...") rejected 400
     const garbageSig = await reqJson(
       baseUrl,
       `/api/share/${s6Prj.share_token}/approve`,
@@ -830,7 +799,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(garbageSig.status, 400);
 
-    // Client approves with real PNG signature -> approval snapshots price & deposit
     const okApprove = await reqJson<'project'>(
       baseUrl,
       `/api/share/${s6Prj.share_token}/approve`,
@@ -844,14 +812,11 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
       pinCookie2
     );
     assert.equal(okApprove.status, 200);
-    // Masked in share response when hidePrice=true
     assert.equal(okApprove.data.project.approval.total_amount, 0);
-    // Visible in studio response
     const studioAfterAppr = await reqJson<'project'>(baseUrl, `/api/projects/${s6Prj.id}`, {}, ownerDCookie);
     assert.equal(studioAfterAppr.data.project.approval.total_amount, 3000000);
     assert.equal(studioAfterAppr.data.project.approval.deposit_amount, 1000000);
 
-    // Staff cannot confirm-deposit or cancel; owner can confirm & unconfirm deposit
     const staffNewCookie = staffCp.setCookie.split(';')[0];
     const staffConfirmDep = await reqJson(
       baseUrl,
@@ -879,7 +844,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(ownerUnconfirmDep.status, 200);
     assert.equal(ownerUnconfirmDep.data.project.deposit_status, 'pending');
 
-    // Studio reply directly on annotation & visible in share view
     const replyRes = await reqJson(
       baseUrl,
       `/api/annotations/${page2Pin.data.annotation.id}/replies`,
@@ -890,7 +854,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     const shareWithReply = await reqJson<'project'>(baseUrl, `/api/share/${multiPrj.share_token}`);
     assert.equal(shareWithReply.data.project.versions[0].annotations[0].replies.length, 1);
 
-    // createMember forces staff role (cannot create secondary owner)
     const noOwnerEsc = await reqJson<'member'>(
       baseUrl,
       '/api/members',
@@ -911,7 +874,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(delStaffRes.status, 200);
 
-    // Staff cannot modify prices in updateProject or cancelProject
     const staffPriceEdit = await reqJson(
       baseUrl,
       `/api/projects/${multiPrj.id}`,
@@ -927,7 +889,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(staffCancel.status, 403);
 
-    // 15. Company Super Admin portal (/admin), billing settings, Pro activation & expiration enforcement
     const adminHtmlRes = await fetch(`${baseUrl}/admin`);
     assert.equal(adminHtmlRes.status, 200);
 
@@ -944,7 +905,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(admOkLogin.status, 200);
     const adminCookie = admOkLogin.setCookie.split(';')[0];
 
-    // Configure company Pro bank account via Admin & verify public /api/billing/info reflects it
     const saveCfg = await reqJson(
       baseUrl,
       '/api/admin/settings',
@@ -958,6 +918,8 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
           price_1m: 99000,
           price_6m: 499000,
           price_1y: 890000,
+          legal_entity_name: 'Công ty TNHH ChốtMẫu',
+          legal_tax_id: '0312345678',
         }),
       },
       adminCookie
@@ -968,8 +930,9 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(pubBilling.status, 200);
     assert.equal(pubBilling.data.billing.billing_bank_account, '1020304050');
     assert.equal(pubBilling.data.billing.price_1m, 99000);
+    assert.equal(pubBilling.data.billing.legal_entity_name, 'Công ty TNHH ChốtMẫu');
+    assert.equal(pubBilling.data.billing.legal_tax_id, '0312345678');
 
-    // Admin activates Pro (+30 days) for Studio B (which had hit the 5-order Free limit)
     const dashBefore = await reqJson<'upgradeRequests'>(baseUrl, '/api/admin/dashboard', {}, adminCookie);
     assert.equal(dashBefore.status, 200);
     assert.ok(dashBefore.data.upgradeRequests.some((r) => r.status === 'pending'));
@@ -985,7 +948,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(actPro.data.workspace.plan, 'pro');
     assert.ok(actPro.data.workspace.days_remaining >= 29);
 
-    // Now Studio B can create order #6 past Free limit!
     const okOrder6 = await reqJson(
       baseUrl,
       '/api/projects',
@@ -997,7 +959,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     );
     assert.equal(okOrder6.status, 201);
 
-    // Simulate expired Pro plan -> falls back to Free limit, blocking order #7 while preserving existing orders
     db.prepare('UPDATE workspaces SET plan_expires_at = ? WHERE id = ?').run('2020-01-01T00:00:00.000Z', studioBId);
     const expiredBlocked = await reqJson(
       baseUrl,
@@ -1017,7 +978,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     }, cookieB);
     assert.equal(invalidExpiry.status, 402);
 
-    // 16. Ops & Finance upgrade: staff price masking, accountant role, completed status, billing ledger, backup & suspension
     const staffList = await reqJson<'projects'>(baseUrl, '/api/projects', {}, staffNewCookie);
     assert.equal(staffList.status, 200);
     const staffSawS6 = staffList.data.projects.find((p) => p.id === s6Prj.id);
@@ -1088,7 +1048,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(accComplete.data.project.status, 'completed');
     assert.equal(accComplete.data.project.payment_status, 'settled');
 
-    // Synced upgrade request term & anti-spam upsert
     const upg6m = await reqJson<'term' | 'transferCode'>(
       baseUrl,
       '/api/billing/request-upgrade',
@@ -1125,7 +1084,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
     assert.equal(db.prepare<{n: number}>('SELECT COUNT(*) AS n FROM billing_transactions WHERE bank_reference = ?')
       .get(approval.bankReference)?.n, 1);
 
-    // Admin billing ledger, backup, CSV export & suspend workflow
     const dashAfter = await reqJson<'billingTransactions' | 'stats' | 'workspaces'>(baseUrl, '/api/admin/dashboard', {}, adminCookie);
     assert.equal(dashAfter.status, 200);
     assert.ok(dashAfter.data.billingTransactions.length >= 1);
@@ -1193,7 +1151,6 @@ test('ChốtMẫu Multi-tenant Auth, Security Isolation, Plan Limit & End-to-End
 test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV Formula Sanitization & Rate Limit', async () => {
   const { baseUrl, db, dataDir, adminKey, cleanup } = await startTestServer();
   try {
-    // 1. HTML security headers & v=12 asset tags on /, /p/:token, /admin
     for (const p of ['/', '/p/demo-tra-sua-may', '/admin']) {
       const res = await fetch(`${baseUrl}${p}`);
       assert.equal(res.status, 200, `Expected 200 on ${p}`);
@@ -1220,20 +1177,40 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
         assert.ok(html.includes('/css/studio.css?v=15'), 'Expected studio.css?v=15 on /');
       } else {
         assert.ok(html.includes('/css/review-admin.css?v=15'), `Expected review-admin.css?v=15 on ${p}`);
+        assert.ok((res.headers.get('x-robots-tag') || '').includes('noindex'), `Expected X-Robots-Tag noindex on ${p}`);
       }
     }
 
+    for (const legalPath of ['/chinh-sach', '/bao-mat']) {
+      const legalRes = await fetch(`${baseUrl}${legalPath}`);
+      assert.equal(legalRes.status, 200, `Expected 200 on ${legalPath}`);
+      assert.equal(legalRes.headers.get('x-frame-options'), 'DENY');
+      assert.ok((legalRes.headers.get('content-security-policy') || '').includes("default-src 'self'"));
+      const legalHtml = await legalRes.text();
+      assert.ok(legalHtml.includes('/dist/legal.js'), `Expected legal.js on ${legalPath}`);
+    }
+
+    const robotsRes = await fetch(`${baseUrl}/robots.txt`);
+    assert.equal(robotsRes.status, 200);
+    assert.ok((robotsRes.headers.get('content-type') || '').includes('text/plain'));
+    const robotsText = await robotsRes.text();
+    assert.ok(robotsText.includes('Disallow: /p/') && robotsText.includes('Disallow: /admin'));
+
     for (const assetPath of [
       '/dist/theme.js',
+      '/favicon.svg',
+      '/artwork/og-share.svg',
       '/css/tokens.css?v=15',
       '/css/base.css?v=15',
       '/css/landing.css?v=15',
       '/css/studio.css?v=15',
       '/css/review-admin.css?v=15',
+      '/css/admin.css?v=15',
       '/css/lucian-v15.css?v=15',
       '/dist/index.js',
       '/dist/review.js',
       '/dist/admin.js',
+      '/dist/legal.js',
     ]) {
       const assetRes = await fetch(`${baseUrl}${assetPath}`);
       assert.equal(assetRes.status, 200, `Expected HTTP 200 on ${assetPath}`);
@@ -1243,7 +1220,17 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
     assert.equal(healthRes.status, 200);
     assert.ok(healthRes.data.billing?.support_phone, 'Expected billing.support_phone from /api/billing/info');
 
-    // 2. Phone-first signup (no email) + normalized phone login (+84 vs 0) + CSV injection protection
+    const unconsentedReg = await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Xưởng chưa đồng ý',
+        phone: '0912 345 679',
+        password: 'password123',
+        privacyConsent: false,
+      }),
+    });
+    assert.equal(unconsentedReg.status, 400);
+
     const evilName = "=CMD|'/C calc'!A0";
     const regPhoneOnly = await reqJson<'workspace'>(baseUrl, '/api/auth/register', {
       method: 'POST',
@@ -1252,6 +1239,7 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
         phone: '0912 345 678',
         email: '',
         password: 'password123',
+        privacyConsent: '1',
       }),
     });
     assert.equal(regPhoneOnly.status, 201);
@@ -1260,7 +1248,6 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
     const storedHashRow = db.prepare<{password_hash: string}>('SELECT password_hash FROM workspaces WHERE id = ?').get(regPhoneOnly.data.workspace.id);
     assert.ok(storedHashRow?.password_hash.startsWith('argon2id$'), 'Expected new accounts to use OWASP Argon2id');
 
-    // Legacy scrypt hash backward compatibility + automatic upgrade to Argon2id on login
     const legacySalt = crypto.randomBytes(16).toString('hex');
     const legacyDerived = crypto.scryptSync('password123', legacySalt, 64).toString('hex');
     db.prepare('UPDATE workspaces SET password_hash = ? WHERE id = ?').run(`${legacySalt}:${legacyDerived}`, regPhoneOnly.data.workspace.id);
@@ -1281,7 +1268,6 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
     const upgradedMember = db.prepare<{password_hash: string}>('SELECT password_hash FROM workspace_members WHERE workspace_id = ? LIMIT 1').get(regPhoneOnly.data.workspace.id);
     assert.ok(upgradedMember?.password_hash.startsWith('argon2id$'), 'Expected legacy scrypt hash to auto-upgrade to Argon2id on login');
 
-    // 3. Admin login -> CSV Formula Injection check & systemHealth.disk check
     const adminLogin = await enrollTestOwner(baseUrl, adminKey);
     assert.equal(adminLogin.status, 200);
     const adminCookie = adminLogin.setCookie.split(';')[0];
@@ -1298,7 +1284,6 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
     const csvText = await csvRes.text();
     assert.ok(csvText.includes("'=CMD"), 'Expected CSV formula value to be prefixed with single quote');
 
-    // 4. Create project -> test public write rate limiter (>30 POST/min -> 429)
     const uploadRes = await fetch(`${baseUrl}/api/upload`, {
       method: 'POST',
       headers: { 'Content-Type': 'image/svg+xml', Cookie: phoneWsCookie },
@@ -1345,7 +1330,6 @@ test('v=12 Design Meta, Security Headers, 3D/GSAP Assets, Phone-first Auth, CSV 
     }
     assert.ok(got429, 'Expected 429 Too Many Requests after 30 public annotation writes');
 
-    // 5. Backup + Restore drill + integrity check + PII-scrubbing Sentry reporter test
     const restoreAppDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chotmau-restore-'));
     try {
       const snap = await runBackupSnapshot(dataDir, { maxKeep: 3 });
@@ -1618,7 +1602,7 @@ test('restored pre-payOS backup migrates legacy sessions, uploads, and payOS sch
 
     const regOther = await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name: 'Xưởng Khác', phone: '0908887766', password: 'password123' }),
+      body: JSON.stringify({ name: 'Xưởng Khác', phone: '0908887766', password: 'password123', privacyConsent: '1' }),
     });
     assert.equal(regOther.status, 201);
     const otherCookie = regOther.setCookie.split(';')[0];
@@ -1649,12 +1633,12 @@ test('upload ownership isolation, safe account deletion, and upload-time storage
   try {
     const regA = await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name: 'Xưởng Upload A', phone: '0911000111', password: 'passwordA' }),
+      body: JSON.stringify({ name: 'Xưởng Upload A', phone: '0911000111', password: 'passwordA', privacyConsent: '1' }),
     });
     const cookieA = regA.setCookie.split(';')[0];
     const regB = await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name: 'Xưởng Upload B', phone: '0911000222', password: 'passwordB' }),
+      body: JSON.stringify({ name: 'Xưởng Upload B', phone: '0911000222', password: 'passwordB', privacyConsent: '1' }),
     });
     const cookieB = regB.setCookie.split(';')[0];
 
@@ -1696,7 +1680,6 @@ test('upload ownership isolation, safe account deletion, and upload-time storage
     }, cookieB);
     assert.equal(prjB.status, 201);
 
-    // Cross-workspace image reuse rejected on project creation, demo asset reuse, and addVersion
     assert.equal((await reqJson(baseUrl, '/api/projects', {
       method: 'POST',
       body: JSON.stringify({ title: 'Cross attached', clientName: 'K', imagePath: imgA1 }),
@@ -1714,7 +1697,6 @@ test('upload ownership isolation, safe account deletion, and upload-time storage
       body: JSON.stringify({ imagePath: imgA1, note: 'Steal' }),
     }, cookieB)).status, 403);
 
-    // Account deletion cleans up Studio A's attached + unattached files, keeps Studio B's intact
     const delA = await reqJson(baseUrl, '/api/auth/account', {
       method: 'DELETE',
       body: JSON.stringify({ password: 'passwordA' }),
@@ -1724,7 +1706,6 @@ test('upload ownership isolation, safe account deletion, and upload-time storage
     assert.equal(fs.existsSync(path.join(uploadsDir, path.posix.basename(imgAUnattached))), false);
     assert.equal(fs.existsSync(path.join(uploadsDir, path.posix.basename(imgB))), true);
 
-    // Upload-time quota enforcement (with Content-Length AND chunked streaming without Content-Length)
     const svg700 = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><!-- ${'y'.repeat(620)} --></svg>`;
     const overCl = await fetch(`${baseUrl}/api/upload`, {
       method: 'POST',
@@ -1765,18 +1746,17 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
 
     const regE = await reqJson<'workspace'>(baseUrl, '/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name: 'Xưởng E PayOS', phone: '0922111222', email: 'e@payos.test', password: 'passwordE' }),
+      body: JSON.stringify({ name: 'Xưởng E PayOS', phone: '0922111222', email: 'e@payos.test', password: 'passwordE', privacyConsent: '1' }),
     });
     const cookieE = regE.setCookie.split(';')[0];
     const wsEId = regE.data.workspace.id;
 
     const regF = await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name: 'Xưởng F Expired', phone: '0922333444', password: 'passwordF' }),
+      body: JSON.stringify({ name: 'Xưởng F Expired', phone: '0922333444', password: 'passwordF', privacyConsent: '1' }),
     });
     const cookieF = regF.setCookie.split(';')[0];
 
-    // Staff & accountant RBAC blocked from payment actions
     await reqJson(baseUrl, '/api/members', {
       method: 'POST',
       body: JSON.stringify({ name: 'Kế toán E', email: 'kt.e@payos.test', password: 'password123', role: 'accountant' }),
@@ -1792,13 +1772,11 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
       body: JSON.stringify({ term: '1m', requestKey: crypto.randomUUID() }),
     }, ktCookie)).status, 403);
 
-    // Submit pending manual upgrade request to verify payOS settlement clears it
     await reqJson(baseUrl, '/api/billing/request-upgrade', {
       method: 'POST',
       body: JSON.stringify({ term: '1m', contactPhone: '0922111222' }),
     }, cookieE);
 
-    // Concurrent checkout with identical requestKey creates only 1 provider link
     const reqKey1 = crypto.randomUUID();
     const [co1a, co1b] = await Promise.all([
       reqJson<'orderCode' | 'checkoutUrl'>(baseUrl, '/api/billing/payos/checkout', {
@@ -1818,13 +1796,11 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
     const code1 = co1a.data.orderCode;
     const link1 = mockPayos.links.get(code1)!;
 
-    // Reusing same requestKey with different term -> 409
     assert.equal((await reqJson(baseUrl, '/api/billing/payos/checkout', {
       method: 'POST',
       body: JSON.stringify({ term: '6m', requestKey: reqKey1 }),
     }, cookieE)).status, 409);
 
-    // Cross-workspace order isolation
     const ordersF = await reqJson<'orders'>(baseUrl, '/api/billing/payos/orders', {}, cookieF);
     assert.equal(ordersF.data.orders.length, 0);
     assert.equal((await reqJson(baseUrl, '/api/billing/payos/reconcile', {
@@ -1832,7 +1808,6 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
       body: JSON.stringify({ orderCode: code1 }),
     }, cookieF)).status, 404);
 
-    // Webhook edge cases: invalid sig, unknown probe, amount/currency/link mismatch, external Origin allowed
     const sendWebhook = (payload: object, origin?: string) => reqJson(baseUrl, '/api/billing/payos/webhook', {
       method: 'POST',
       headers: origin ? { Origin: origin } : undefined,
@@ -1859,7 +1834,6 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
       data: { code: '00', orderCode: code1, amount: link1.amount, currency: 'VND', paymentLinkId: 'wrong_link', reference: 'FT-LINK' },
     })).status, 409);
 
-    // Concurrent webhook + reconcile settles atomically once (30 days, not 60)
     mockPayos.markPaid(code1, 'FT-RACE-01');
     const [whRace, recRace] = await Promise.all([
       sendWebhook({
@@ -1881,7 +1855,6 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
     assert.ok(meAfter1.data.workspace.days_remaining >= 29 && meAfter1.data.workspace.days_remaining <= 31);
     const exp1 = meAfter1.data.workspace.plan_expires_at;
 
-    // Replay webhook on PAID order is idempotent
     const replay = await sendWebhook({
       success: true, code: '00', signature: 'sig_valid',
       data: { code: '00', orderCode: code1, amount: link1.amount, currency: 'VND', paymentLinkId: link1.linkId, reference: 'FT-RACE-01' },
@@ -1890,7 +1863,6 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
     assert.equal((await reqJson<'workspace'>(baseUrl, '/api/auth/me', {}, cookieE)).data.workspace.plan_expires_at, exp1);
     assert.equal(db.prepare<{ n: number }>('SELECT COUNT(*) AS n FROM billing_transactions WHERE workspace_id = ?').get(wsEId)?.n, 1);
 
-    // Missed webhook -> reconcile extends Pro by +180d
     const co2 = await reqJson<'orderCode'>(baseUrl, '/api/billing/payos/checkout', {
       method: 'POST',
       body: JSON.stringify({ term: '6m', requestKey: crypto.randomUUID() }),
@@ -1906,7 +1878,6 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
     const meAfter2 = await reqJson<'workspace'>(baseUrl, '/api/auth/me', {}, cookieE);
     assert.ok(meAfter2.data.workspace.days_remaining >= 209 && meAfter2.data.workspace.days_remaining <= 211);
 
-    // Reusing existing bank_reference on a different pending order fails 409
     const coReuse = await reqJson<'orderCode'>(baseUrl, '/api/billing/payos/checkout', {
       method: 'POST',
       body: JSON.stringify({ term: '1m', requestKey: crypto.randomUUID() }),
@@ -1917,7 +1888,6 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
       data: { code: '00', orderCode: coReuse.data.orderCode, amount: linkReuse.amount, currency: 'VND', paymentLinkId: linkReuse.linkId, reference: 'FT-RACE-01' },
     })).status, 409);
 
-    // Expired order on Studio F + account deletion allowed when no PAID/PENDING/REFUNDED orders exist
     const coExp = await reqJson<'orderCode'>(baseUrl, '/api/billing/payos/checkout', {
       method: 'POST',
       body: JSON.stringify({ term: '1m', requestKey: crypto.randomUUID() }),
@@ -1939,7 +1909,6 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
       body: JSON.stringify({ password: 'passwordF' }),
     }, cookieF)).status, 200);
 
-    // Seed one project in Studio E to confirm refunding back to free preserves existing projects
     const upE = await fetch(`${baseUrl}/api/upload`, {
       method: 'POST',
       headers: { 'Content-Type': 'image/svg+xml', Cookie: cookieE },
@@ -1951,7 +1920,6 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
       body: JSON.stringify({ title: 'Đơn giữ sau hoàn tiền', clientName: 'Khách E', imagePath: imgE }),
     }, cookieE)).status, 201);
 
-    // Admin full refund flow: 6m first (remains Pro ~30d), double-refund blocked (409), 1m next (reverts to free)
     const adminEnrolled = await enrollTestOwner(baseUrl, adminKey);
     const adminCookie = adminEnrolled.setCookie.split(';')[0];
     const tx1m = db.prepare<{ id: string }>('SELECT id FROM billing_transactions WHERE workspace_id = ? AND transfer_code = ?').get(wsEId, String(code1))!;
@@ -1980,9 +1948,12 @@ test('payOS checkout, history RBAC, signature, amount mismatch, replay, concurre
     assert.equal(ref1m.data.workspace.plan_expires_at, '');
     assert.equal(db.prepare<{ status: string }>('SELECT status FROM payos_orders WHERE order_code = ?').get(code1)?.status, 'REFUNDED');
 
-    const dashFinal = await reqJson<'stats' | 'billingTransactions'>(baseUrl, '/api/admin/dashboard', {}, adminCookie);
+    const dashFinal = await reqJson<'stats' | 'billingTransactions' | 'revenueByMonth' | 'payosOrders'>(baseUrl, '/api/admin/dashboard', {}, adminCookie);
     assert.equal(dashFinal.data.stats.totalRevenue, 0);
     assert.equal(dashFinal.data.billingTransactions.length, 4);
+    assert.equal(dashFinal.data.revenueByMonth.length, 6);
+    assert.ok(Array.isArray(dashFinal.data.payosOrders) && dashFinal.data.payosOrders.length >= 2);
+    assert.equal(typeof dashFinal.data.stats.conversionRatePct, 'number');
 
     const projectsAfterRefund = await reqJson<'projects'>(baseUrl, '/api/projects', {}, cookieE);
     assert.equal(projectsAfterRefund.status, 200);
@@ -2003,13 +1974,11 @@ test('Turnstile challenge configuration and verification edge cases', async () =
 
   const { baseUrl, adminKey, cleanup } = await startTestServer();
   try {
-    // Partial config returns 503
     process.env.TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
     delete process.env.TURNSTILE_SECRET;
     delete process.env.TURNSTILE_HOSTNAME;
     assert.equal((await reqJson(baseUrl, '/api/auth/challenge')).status, 503);
 
-    // Full config exercises siteverify outcomes
     process.env.TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
     process.env.TURNSTILE_SECRET = '1x0000000000000000000000000000000AA';
     process.env.TURNSTILE_HOSTNAME = 'app.chotmau.test';
@@ -2025,38 +1994,33 @@ test('Turnstile challenge configuration and verification edge cases', async () =
     assert.equal(challengeCfg.status, 200);
     assert.equal(challengeCfg.data.sitekey, '1x00000000000000000000AA');
 
-    // Missing token -> 403
     assert.equal((await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123' }),
     })).status, 403);
 
-    // Action mismatch -> 403
     verifyResponder = async () => new Response(JSON.stringify({ success: true, action: 'login', hostname: 'app.chotmau.test' }), { status: 200 });
     assert.equal((await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123', 'cf-turnstile-response': 'tok-1' }),
     })).status, 403);
 
-    // Hostname mismatch -> 403
     verifyResponder = async () => new Response(JSON.stringify({ success: true, action: 'register', hostname: 'evil.invalid' }), { status: 200 });
     assert.equal((await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123', 'cf-turnstile-response': 'tok-2' }),
     })).status, 403);
 
-    // Upstream failure -> 503
     verifyResponder = async () => new Response('down', { status: 500 });
     assert.equal((await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123', 'cf-turnstile-response': 'tok-3' }),
     })).status, 503);
 
-    // Valid token -> 201 on register & 200 on admin setup
     verifyResponder = async () => new Response(JSON.stringify({ success: true, action: 'register', hostname: 'app.chotmau.test' }), { status: 200 });
     assert.equal((await reqJson(baseUrl, '/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123', 'cf-turnstile-response': 'tok-ok' }),
+      body: JSON.stringify({ name: 'Xưởng TS', phone: '0933444555', password: 'password123', privacyConsent: '1', 'cf-turnstile-response': 'tok-ok' }),
     })).status, 201);
 
     verifyResponder = async () => new Response(JSON.stringify({ success: true, action: 'admin_setup', hostname: 'app.chotmau.test' }), { status: 200 });
@@ -2070,6 +2034,909 @@ test('Turnstile challenge configuration and verification edge cases', async () =
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
+    await cleanup();
+  }
+});
+
+test('P1/P2 security, proxy IP rate-limit, RBAC, suspension, settings validation, CSV export & migration 004', async () => {
+  const prevTrustProxy = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = '1';
+  const { baseUrl, db, adminKey, cleanup } = await startTestServer();
+  try {
+    const missingConsent = await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng Thiếu Consent', phone: '0977111222', password: 'password123' }),
+    });
+    assert.equal(missingConsent.status, 400);
+
+    const regOwner = await reqJson<'workspace'>(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Xưởng Kiểm Định',
+        phone: '0977333444',
+        password: 'password123',
+        privacyConsent: '1',
+      }),
+    });
+    assert.equal(regOwner.status, 201);
+    const ownerCookie = regOwner.setCookie.split(';')[0];
+    const wsId = regOwner.data.workspace.id;
+
+    const svgBody = `<svg xmlns="http://www.w3.org/2000/svg" width="90" height="90"><!-- ${'a'.repeat(120)} --></svg>`;
+    const upRes = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/svg+xml', Cookie: ownerCookie },
+      body: svgBody,
+    });
+    assert.equal(upRes.status, 201);
+    const { imagePath } = await upRes.json() as { imagePath: string };
+    const meRes = await reqJson<'workspace'>(baseUrl, '/api/auth/me', {}, ownerCookie);
+    assert.equal(meRes.data.workspace.storage_bytes, Buffer.byteLength(svgBody, 'utf8'));
+
+    const prjRes = await reqJson<'project'>(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Đơn PIN Proxy',
+        clientName: 'Khách Proxy',
+        imagePath,
+        totalAmount: 1000000,
+        depositAmount: 300000,
+        accessPin: '1234',
+      }),
+    }, ownerCookie);
+    assert.equal(prjRes.status, 201);
+    const prj = prjRes.data.project;
+    const fname = path.posix.basename(imagePath);
+
+    for (let i = 1; i <= 8; i++) {
+      const attempt = await reqJson(baseUrl, `/api/share/${prj.share_token}/unlock`, {
+        method: 'POST',
+        headers: { 'X-Forwarded-For': `198.51.100.${i}, 203.0.113.77` },
+        body: JSON.stringify({ pin: '0000' }),
+      });
+      assert.equal(attempt.status, 403, `Expected 403 on PIN attempt #${i}`);
+    }
+    const blockedByLastHop = await reqJson(baseUrl, `/api/share/${prj.share_token}/unlock`, {
+      method: 'POST',
+      headers: { 'X-Forwarded-For': '198.51.100.99, 203.0.113.77' },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+    assert.equal(blockedByLastHop.status, 429);
+
+    for (let i = 1; i <= 2; i++) {
+      const extra = await reqJson(baseUrl, `/api/share/${prj.share_token}/unlock`, {
+        method: 'POST',
+        headers: { 'X-Forwarded-For': `203.0.113.${80 + i}` },
+        body: JSON.stringify({ pin: '0000' }),
+      });
+      assert.equal(extra.status, 403);
+    }
+    const blockedByToken = await reqJson(baseUrl, `/api/share/${prj.share_token}/unlock`, {
+      method: 'POST',
+      headers: { 'X-Forwarded-For': '203.0.113.99' },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+    assert.equal(blockedByToken.status, 429);
+
+    const staffCreate = await reqJson(baseUrl, '/api/members', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Thợ In', email: 'tho.rbac@example.com', password: 'password123', role: 'staff' }),
+    }, ownerCookie);
+    assert.equal(staffCreate.status, 201);
+    const staffLogin = await reqJson(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'tho.rbac@example.com', password: 'password123' }),
+    });
+    assert.equal(staffLogin.status, 200);
+    const staffCookie = staffLogin.setCookie.split(';')[0];
+
+    for (const payload of [
+      { title: 'Staff giá', clientName: 'K', imagePath, totalAmount: 500000 },
+      { title: 'Staff cọc', clientName: 'K', imagePath, depositAmount: 100000 },
+      { title: 'Staff PIN', clientName: 'K', imagePath, accessPin: '5678' },
+      { title: 'Staff ẩn giá', clientName: 'K', imagePath, hidePrice: true },
+    ]) {
+      assert.equal((await reqJson(baseUrl, '/api/projects', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }, staffCookie)).status, 403);
+    }
+    assert.equal((await reqJson(baseUrl, `/api/projects/${prj.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ hidePrice: true }),
+    }, staffCookie)).status, 403);
+    assert.equal((await reqJson(baseUrl, `/api/projects/${prj.id}/rotate-token`, {
+      method: 'POST',
+    }, staffCookie)).status, 403);
+
+    const adminLogin = await enrollTestOwner(baseUrl, adminKey);
+    const adminCookie = adminLogin.setCookie.split(';')[0];
+
+    const prjNoPinRes = await reqJson<'project'>(baseUrl, '/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Đơn Suspend', clientName: 'Khách S', imagePath, depositAmount: 200000 }),
+    }, ownerCookie);
+    assert.equal(prjNoPinRes.status, 201);
+    const sPrj = prjNoPinRes.data.project;
+
+    const suspRes = await reqJson(baseUrl, `/api/admin/workspaces/${wsId}/suspend`, {
+      method: 'POST',
+      body: JSON.stringify({ suspended: true }),
+    }, adminCookie);
+    assert.equal(suspRes.status, 200);
+
+    const validSig = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    assert.equal((await reqJson(baseUrl, `/api/share/${sPrj.share_token}`)).status, 403);
+    assert.equal((await reqJson(baseUrl, `/api/share/${sPrj.share_token}/unlock`, {
+      method: 'POST',
+      headers: { 'X-Forwarded-For': '198.51.100.200' },
+      body: JSON.stringify({ pin: '' }),
+    })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/media/share/${sPrj.share_token}/${fname}`)).status, 403);
+    assert.equal((await reqJson(baseUrl, `/api/share/${sPrj.share_token}/annotations`, {
+      method: 'POST',
+      body: JSON.stringify({ versionId: sPrj.versions[0].id, xPercent: 50, yPercent: 50, content: 'Test' }),
+    })).status, 403);
+    assert.equal((await reqJson(baseUrl, `/api/share/${sPrj.share_token}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ versionId: sPrj.versions[0].id, approverName: 'Khách', signatureData: validSig }),
+    })).status, 403);
+    assert.equal((await reqJson(baseUrl, `/api/share/${sPrj.share_token}/report-deposit`, {
+      method: 'POST',
+      body: JSON.stringify({ note: 'CK' }),
+    })).status, 403);
+
+    const initCfg = await reqJson(baseUrl, '/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        billing_bank_bin: '970436',
+        billing_bank_account: '1122334455',
+        billing_bank_owner: 'CHOTMAU TEST',
+        support_phone: '0901000222',
+        price_1m: 120000,
+        legal_entity_name: 'Cty A',
+        legal_email: 'phaply@chotmau.test',
+      }),
+    }, adminCookie);
+    assert.equal(initCfg.status, 200);
+
+    const partialCfg = await reqJson(baseUrl, '/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ legal_entity_name: 'Cty B' }),
+    }, adminCookie);
+    assert.equal(partialCfg.status, 200);
+    const pubAfterPartial = await reqJson<'billing'>(baseUrl, '/api/billing/info');
+    assert.equal(pubAfterPartial.data.billing.billing_bank_account, '1122334455');
+    assert.equal(pubAfterPartial.data.billing.support_phone, '0901000222');
+    assert.equal(pubAfterPartial.data.billing.price_1m, 120000);
+    assert.equal(pubAfterPartial.data.billing.legal_entity_name, 'Cty B');
+
+    assert.equal((await reqJson(baseUrl, '/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ legal_entity_name: 'x'.repeat(251) }),
+    }, adminCookie)).status, 400);
+    assert.equal((await reqJson(baseUrl, '/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ legal_email: 'not-an-email' }),
+    }, adminCookie)).status, 400);
+
+    const prevTgToken = process.env.TELEGRAM_BOT_TOKEN;
+    const prevBankAcc = process.env.BILLING_BANK_ACCOUNT;
+    process.env.TELEGRAM_BOT_TOKEN = 'env-tg-token-keep';
+    process.env.BILLING_BANK_ACCOUNT = '8899001122';
+    try {
+      db.prepare("DELETE FROM app_settings WHERE key IN ('telegram_bot_token', 'billing_bank_account')").run();
+      const partialEnvCfg = await reqJson<'settings'>(baseUrl, '/api/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ legal_entity_name: 'Cty C' }),
+      }, adminCookie);
+      assert.equal(partialEnvCfg.status, 200);
+      assert.equal(partialEnvCfg.data.settings.telegram_bot_token, 'env-tg-token-keep');
+      assert.equal(partialEnvCfg.data.settings.billing_bank_account, '8899001122');
+      assert.equal(partialEnvCfg.data.settings.legal_entity_name, 'Cty C');
+    } finally {
+      if (prevTgToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+      else process.env.TELEGRAM_BOT_TOKEN = prevTgToken;
+      if (prevBankAcc === undefined) delete process.env.BILLING_BANK_ACCOUNT;
+      else process.env.BILLING_BANK_ACCOUNT = prevBankAcc;
+    }
+
+    const insertTx = db.prepare(`
+      INSERT INTO billing_transactions (id, workspace_id, term, amount, days, transfer_code, note, actor, created_at, bank_reference)
+      VALUES (?, ?, '1m', 99000, 30, ?, '', 'Admin', ?, ?)
+    `);
+    const baseTs = Date.now();
+    for (let i = 0; i < 125; i++) {
+      insertTx.run(`tx_bulk_${i}`, wsId, `BULK-${i}`, new Date(baseTs + i * 1000).toISOString(), `REF-BULK-${i}`);
+    }
+    const csvRes = await fetch(`${baseUrl}/api/admin/export/transactions.csv`, { headers: { Cookie: adminCookie } });
+    assert.equal(csvRes.status, 200);
+    const csvLines = (await csvRes.text()).trim().split(/\r?\n/);
+    assert.ok(csvLines.length - 1 >= 125, `Expected >= 125 CSV rows, got ${csvLines.length - 1}`);
+
+    for (const directHtml of ['/admin.html', '/review.html']) {
+      const hRes = await fetch(`${baseUrl}${directHtml}`);
+      assert.equal(hRes.status, 200);
+      assert.ok((hRes.headers.get('x-robots-tag') || '').includes('noindex'));
+    }
+
+    const missingFkIdx = db.prepare<{ cnt: number }>(`
+      SELECT COUNT(*) AS cnt
+      FROM pg_constraint c
+      JOIN pg_class cl ON cl.oid = c.conrelid
+      WHERE c.contype = 'f'
+        AND cl.relnamespace = 'public'::regnamespace
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_index i
+          WHERE i.indrelid = c.conrelid
+            AND i.indisvalid
+            AND (i.indkey::int2[])[0:array_length(c.conkey,1)-1] @> c.conkey
+            AND (i.indkey::int2[])[0] = c.conkey[1]
+        )
+    `).get();
+    assert.equal(missingFkIdx?.cnt, 0);
+    assert.throws(() => {
+      db.prepare("UPDATE projects SET status = 'invalid_status' WHERE id = ?").run(sPrj.id);
+    });
+
+    const badTermRes = await reqJson(baseUrl, `/api/admin/workspaces/${wsId}/subscription`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'activate_pro', days: 30, term: 'invalid', bankReference: 'REF-BAD-TERM' }),
+    }, adminCookie);
+    assert.equal(badTermRes.status, 400);
+
+    const probe = new StoreBase(db);
+    probe._tx(() => {
+      probe._tx(() => {
+        db.prepare("INSERT INTO app_settings (key, value, updated_at) VALUES ('tx_keep', '1', '2026-12-06T00:00:00Z') ON CONFLICT (key) DO UPDATE SET value = excluded.value").run();
+      });
+      assert.throws(() => {
+        probe._tx(() => {
+          db.prepare("INSERT INTO app_settings (key, value, updated_at) VALUES ('tx_drop', '1', '2026-12-06T00:00:00Z') ON CONFLICT (key) DO UPDATE SET value = excluded.value").run();
+          throw new Error('savepoint rollback');
+        });
+      });
+    });
+    assert.equal(db.prepare<{ value: string }>("SELECT value FROM app_settings WHERE key = 'tx_keep'").get()?.value, '1');
+    assert.equal(db.prepare<{ value: string }>("SELECT value FROM app_settings WHERE key = 'tx_drop'").get(), undefined);
+
+    const origBeginWrite = db.beginWrite.bind(db);
+    db.beginWrite = () => {
+      db.exec('BEGIN;');
+      throw new Error('simulated lock timeout');
+    };
+    try {
+      assert.throws(() => probe._tx(() => {}));
+    } finally {
+      db.beginWrite = origBeginWrite;
+    }
+    assert.equal(probe._tx(() => db.prepare<{ ok: number }>('SELECT 1 AS ok').get()?.ok), 1);
+  } finally {
+    if (prevTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = prevTrustProxy;
+    await cleanup();
+  }
+});
+
+function generateTotpCodeForTest(secretBase32: string, stepOffset = 0) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = [...secretBase32].map((c) => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const bytes = bits.match(/.{8}/g);
+  assert.ok(bytes);
+  const secret = Buffer.from(bytes.map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + stepOffset));
+  const digest = crypto.createHmac('sha1', secret).update(counter).digest();
+  const num = digest.readUInt32BE(digest[19] & 15) & 0x7fffffff;
+  return String(num % 1_000_000).padStart(6, '0');
+}
+
+test('Email OTP password recovery, anti-enumeration, cooldown, 5-attempt lockout & phone/email isolation', async () => {
+  const disabledSrv = await startTestServer({ otpMailer: null });
+  try {
+    const ch = await reqJson<'emailOtpEnabled'>(disabledSrv.baseUrl, '/api/auth/challenge');
+    assert.equal(ch.status, 200);
+    assert.equal(ch.data.emailOtpEnabled, false);
+
+    const disabledReq = await reqJson<'code'>(disabledSrv.baseUrl, '/api/auth/otp/request-reset', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: '0909123456' }),
+    });
+    assert.equal(disabledReq.status, 503);
+    assert.equal(disabledReq.data.code, 'EMAIL_OTP_DISABLED');
+  } finally {
+    await disabledSrv.cleanup();
+  }
+
+  const sentEmails: OtpEmailMessage[] = [];
+  const { baseUrl, db, cleanup } = await startTestServer({
+    otpMailer: {
+      async sendOtpEmail(msg) {
+        sentEmails.push(msg);
+      },
+    },
+  });
+  try {
+    const ch = await reqJson<'emailOtpEnabled'>(baseUrl, '/api/auth/challenge');
+    assert.equal(ch.status, 200);
+    assert.equal(ch.data.emailOtpEnabled, true);
+
+    const reg = await reqJson<'workspace'>(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Xưởng OTP Việt',
+        phone: '0988111222',
+        password: 'pass-initial',
+        privacyConsent: '1',
+      }),
+    });
+    assert.equal(reg.status, 201);
+    assert.equal(reg.data.workspace.current_member.has_deliverable_email, false);
+    assert.equal(reg.data.workspace.current_member.totp_enabled, false);
+    const cookie = reg.setCookie.split(';')[0];
+
+    assert.equal((await reqJson(baseUrl, '/api/auth/recovery-email', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'chu-xuong@example.com', currentPassword: 'wrong-password' }),
+    }, cookie)).status, 400);
+    assert.equal((await reqJson(baseUrl, '/api/auth/recovery-email', {
+      method: 'POST',
+      body: JSON.stringify({ email: '<victim@example.com>', currentPassword: 'pass-initial' }),
+    }, cookie)).status, 400);
+
+    const updEmail = await reqJson<'workspace'>(baseUrl, '/api/auth/recovery-email', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'chu-xuong@example.com', currentPassword: 'pass-initial' }),
+    }, cookie);
+    assert.equal(updEmail.status, 200);
+    assert.equal(updEmail.data.workspace.owner_email, 'chu-xuong@example.com');
+    assert.equal(updEmail.data.workspace.current_member.has_deliverable_email, true);
+
+    const unknownReset = await reqJson<'ok'>(baseUrl, '/api/auth/otp/request-reset', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'khong-ton-tai@example.com' }),
+    });
+    assert.equal(unknownReset.status, 200);
+    assert.equal(unknownReset.data.ok, true);
+    assert.equal(sentEmails.length, 0);
+
+    const dupPhoneReg = await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Chiếm SĐT', phone: '+84 988 111 222', password: 'password123', privacyConsent: '1' }),
+    });
+    assert.equal(dupPhoneReg.status, 400);
+
+    const otherPhoneWs = await reqJson(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Xưởng Hai', phone: '0966555444', password: 'password123', privacyConsent: '1' }),
+    });
+    assert.equal(otherPhoneWs.status, 201);
+    const otherPhoneCookie = otherPhoneWs.setCookie.split(';')[0];
+    assert.equal((await reqJson(baseUrl, '/api/workspace', {
+      method: 'PUT',
+      body: JSON.stringify({ phone: '0988111222' }),
+    }, otherPhoneCookie)).status, 400);
+
+    const demoLoginRes = await reqJson(baseUrl, '/api/auth/demo', { method: 'POST' });
+    const demoCookie = demoLoginRes.setCookie.split(';')[0];
+    assert.equal((await reqJson(baseUrl, '/api/auth/recovery-email', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'demo-hack@example.com', currentPassword: 'demo1234' }),
+    }, demoCookie)).status, 400);
+    assert.equal((await reqJson(baseUrl, '/api/auth/totp/setup', { method: 'POST' }, demoCookie)).status, 400);
+
+    const reqReset1 = await reqJson<'ok'>(baseUrl, '/api/auth/otp/request-reset', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: '0988111222' }),
+    });
+    assert.equal(reqReset1.status, 200);
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].to, 'chu-xuong@example.com');
+    assert.match(String(sentEmails[0].idempotencyKey || ''), /^otp-reset\/otp_/);
+    const otp1 = sentEmails[0].code;
+    assert.match(otp1, /^\d{6}$/);
+
+    const reqResetCooldown = await reqJson<'ok'>(baseUrl, '/api/auth/otp/request-reset', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'chu-xuong@example.com' }),
+    });
+    assert.equal(reqResetCooldown.status, 200);
+    assert.equal(sentEmails.length, 1);
+
+    const wrongOtp = otp1 === '000000' ? '111111' : '000000';
+    for (let i = 1; i <= 5; i++) {
+      const failAttempt = await reqJson(baseUrl, '/api/auth/otp/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ identifier: 'chu-xuong@example.com', method: 'email', code: wrongOtp, newPassword: 'new-password-1' }),
+      });
+      assert.equal(failAttempt.status, 400, `Expected 400 on wrong OTP attempt #${i}`);
+    }
+    const lockedAttempt = await reqJson(baseUrl, '/api/auth/otp/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'chu-xuong@example.com', method: 'email', code: otp1, newPassword: 'new-password-1' }),
+    });
+    assert.equal(lockedAttempt.status, 400);
+
+    db.prepare("UPDATE auth_otp_codes SET created_at = created_at - interval '120 seconds'").run();
+    await reqJson(baseUrl, '/api/auth/otp/request-reset', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'chu-xuong@example.com' }),
+    });
+    assert.equal(sentEmails.length, 2);
+    const otp2 = sentEmails[1].code;
+
+    const okReset = await reqJson<'ok'>(baseUrl, '/api/auth/otp/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'chu-xuong@example.com', method: 'email', code: otp2, newPassword: 'new-password-2' }),
+    });
+    assert.equal(okReset.status, 200);
+    assert.equal(okReset.data.ok, true);
+
+    assert.equal((await reqJson(baseUrl, '/api/projects', {}, cookie)).status, 401);
+
+    const loginNew = await reqJson<'workspace'>(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'chu-xuong@example.com', password: 'new-password-2' }),
+    });
+    assert.equal(loginNew.status, 200);
+    const activeCookie = loginNew.setCookie.split(';')[0];
+
+    db.prepare("UPDATE auth_otp_codes SET created_at = created_at - interval '120 seconds'").run();
+    await reqJson(baseUrl, '/api/auth/otp/request-reset', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'chu-xuong@example.com' }),
+    });
+    assert.equal(sentEmails.length, 3);
+    const oldEmailOtp = sentEmails[2].code;
+    assert.equal((await reqJson(baseUrl, '/api/auth/recovery-email', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'chu-xuong-moi@example.com', currentPassword: 'new-password-2' }),
+    }, activeCookie)).status, 200);
+    assert.equal((await reqJson(baseUrl, '/api/auth/otp/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'chu-xuong-moi@example.com', method: 'email', code: oldEmailOtp, newPassword: 'hacked-password' }),
+    })).status, 400);
+
+    assert.equal((await reqJson(baseUrl, '/api/members', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Thợ OTP', email: 'tho.otp@example.com', password: 'staff-pass-1', role: 'staff' }),
+    }, activeCookie)).status, 201);
+    const staffLogin = await reqJson(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'tho.otp@example.com', password: 'staff-pass-1' }),
+    });
+    const staffSessCookie = staffLogin.setCookie.split(';')[0];
+    await reqJson(baseUrl, '/api/auth/otp/request-reset', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'tho.otp@example.com' }),
+    });
+    const staffOtp = sentEmails[sentEmails.length - 1].code;
+    assert.equal((await reqJson(baseUrl, '/api/auth/otp/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: 'tho.otp@example.com', method: 'email', code: staffOtp, newPassword: 'staff-pass-2' }),
+    })).status, 200);
+    assert.equal((await reqJson(baseUrl, '/api/projects', {}, staffSessCookie)).status, 401);
+    assert.equal((await reqJson(baseUrl, '/api/projects', {}, activeCookie)).status, 200);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('TOTP 2FA lifecycle, anti-replay, cross-IP 5-attempt account lockout & recovery codes', async () => {
+  const prevTrustProxy = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = '1';
+  const { baseUrl, db, cleanup } = await startTestServer();
+  try {
+    const reg = await reqJson<'workspace'>(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Xưởng TOTP 2FA',
+        phone: '0977333444',
+        password: 'totp-pass-1',
+        privacyConsent: '1',
+      }),
+    });
+    assert.equal(reg.status, 201);
+    const activeCookie = reg.setCookie.split(';')[0];
+
+    const totpSetup = await reqJson<'setupToken' | 'secret' | 'otpauthUrl'>(baseUrl, '/api/auth/totp/setup', { method: 'POST' }, activeCookie);
+    assert.equal(totpSetup.status, 200);
+    assert.ok(totpSetup.data.otpauthUrl.startsWith('otpauth://totp/'));
+
+    assert.equal((await reqJson(baseUrl, '/api/auth/totp/enable', {
+      method: 'POST',
+      body: JSON.stringify({ setupToken: totpSetup.data.setupToken, code: generateTotpCodeForTest(totpSetup.data.secret), currentPassword: 'wrong-password' }),
+    }, activeCookie)).status, 400);
+
+    const code1 = generateTotpCodeForTest(totpSetup.data.secret);
+    const totpEnable = await reqJson<'recoveryCodes' | 'workspace'>(baseUrl, '/api/auth/totp/enable', {
+      method: 'POST',
+      body: JSON.stringify({ setupToken: totpSetup.data.setupToken, code: code1, currentPassword: 'totp-pass-1' }),
+    }, activeCookie);
+    assert.equal(totpEnable.status, 200);
+    assert.equal(totpEnable.data.recoveryCodes.length, 6);
+    assert.equal(totpEnable.data.workspace.current_member.totp_enabled, true);
+    assert.equal(totpEnable.data.workspace.current_member.recovery_remaining, 6);
+
+    const loginStep1 = await reqJson<'requiresOtp'>(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: '0977333444', password: 'totp-pass-1' }),
+    });
+    assert.equal(loginStep1.status, 200);
+    assert.equal(loginStep1.data.requiresOtp, true);
+    assert.equal(loginStep1.setCookie, '');
+
+    assert.equal((await reqJson(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: '0977333444', password: 'totp-pass-1', otpCode: '000000' }),
+    })).status, 403);
+
+    const loginCode = generateTotpCodeForTest(totpSetup.data.secret, 1);
+    const loginStep2 = await reqJson<'workspace'>(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: '0977333444', password: 'totp-pass-1', otpCode: loginCode }),
+    });
+    assert.equal(loginStep2.status, 200);
+    assert.ok(loginStep2.setCookie.includes('chotmau_sid='));
+
+    const replayLogin = await reqJson(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: '0977333444', password: 'totp-pass-1', otpCode: loginCode }),
+    });
+    assert.equal(replayLogin.status, 403);
+
+    for (let i = 1; i <= 5; i++) {
+      assert.equal((await reqJson(baseUrl, '/api/auth/otp/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `203.0.113.${9 + i}` },
+        body: JSON.stringify({ identifier: '0977333444', method: 'totp', code: '000000', newPassword: 'new-password-lock' }),
+      })).status, 400);
+    }
+    const lockedTotpLogin = await reqJson(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.99' },
+      body: JSON.stringify({ identifier: '0977333444', password: 'totp-pass-1', otpCode: generateTotpCodeForTest(totpSetup.data.secret, 2) }),
+    });
+    assert.equal(lockedTotpLogin.status, 429);
+    db.prepare('UPDATE member_totp SET failed_attempts = 0, locked_until = NULL').run();
+
+    const recReset = await reqJson<'ok'>(baseUrl, '/api/auth/otp/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        identifier: '0977333444',
+        method: 'totp',
+        code: totpEnable.data.recoveryCodes[0],
+        newPassword: 'totp-pass-2',
+      }),
+    });
+    assert.equal(recReset.status, 200);
+    assert.equal((await reqJson(baseUrl, '/api/auth/otp/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        identifier: '0977333444',
+        method: 'totp',
+        code: totpEnable.data.recoveryCodes[0],
+        newPassword: 'totp-pass-3',
+      }),
+    })).status, 400);
+
+    const loginRec = await reqJson<'workspace'>(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: '0977333444', password: 'totp-pass-2', otpCode: totpEnable.data.recoveryCodes[1] }),
+    });
+    assert.equal(loginRec.status, 200);
+    assert.equal(loginRec.data.workspace.current_member.recovery_remaining, 4);
+    const finalCookie = loginRec.setCookie.split(';')[0];
+
+    assert.equal((await reqJson(baseUrl, '/api/auth/totp/disable', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword: 'wrong-password', code: totpEnable.data.recoveryCodes[2] }),
+    }, finalCookie)).status, 400);
+
+    const disableTotp = await reqJson<'workspace'>(baseUrl, '/api/auth/totp/disable', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword: 'totp-pass-2', code: totpEnable.data.recoveryCodes[2] }),
+    }, finalCookie);
+    assert.equal(disableTotp.status, 200);
+    assert.equal(disableTotp.data.workspace.current_member.totp_enabled, false);
+
+    const plainLogin = await reqJson<'workspace'>(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: '0977333444', password: 'totp-pass-2' }),
+    });
+    assert.equal(plainLogin.status, 200);
+    assert.ok(plainLogin.setCookie.includes('chotmau_sid='));
+
+    const missingFk = db.prepare<{ cnt: number }>(`
+      SELECT COUNT(*) AS cnt FROM pg_constraint c JOIN pg_class cl ON cl.oid = c.conrelid
+      WHERE c.contype = 'f' AND cl.relnamespace = 'public'::regnamespace
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indisvalid
+            AND (i.indkey::int2[])[0:array_length(c.conkey,1)-1] @> c.conkey AND (i.indkey::int2[])[0] = c.conkey[1]
+        )
+    `).get();
+    assert.equal(missingFk?.cnt, 0);
+  } finally {
+    await cleanup();
+    if (prevTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = prevTrustProxy;
+  }
+});
+
+test('Resend liveOtpMailer supports templates, Idempotency-Key, 429/5xx retry-after backoff, and no retry on 4xx', async () => {
+  const requests: { headers: http.IncomingHttpHeaders; body: Record<string, unknown> }[] = [];
+  const responses: { status: number; headers?: Record<string, string>; body: string }[] = [];
+
+  const mockSrv = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      assert.equal(req.url, '/emails');
+      assert.equal(req.method, 'POST');
+      requests.push({
+        headers: req.headers,
+        body: JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>,
+      });
+      const next = responses.shift() || { status: 500, body: '{"message":"empty queue"}' };
+      res.writeHead(next.status, { 'Content-Type': 'application/json', ...(next.headers || {}) });
+      res.end(next.body);
+    });
+  });
+
+  await new Promise<void>((resolve) => mockSrv.listen(0, '127.0.0.1', () => resolve()));
+  const addr = mockSrv.address();
+  assert.ok(addr && typeof addr === 'object');
+  const apiBaseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const mailer = liveOtpMailer({
+      apiKey: 're_test_key',
+      from: 'ChốtMẫu <no-reply@mail.chotmau.vn>',
+      templateId: 'chotmau-password-reset-otp',
+      apiBaseUrl,
+      maxRetries: 2,
+      baseDelayMs: 15,
+    });
+    assert.ok(mailer);
+
+    responses.push(
+      { status: 503, body: '{"message":"unavailable"}' },
+      { status: 429, headers: { 'Retry-After': '0.02' }, body: '{"message":"rate_limit"}' },
+      { status: 200, body: '{"id":"re_msg_1"}' }
+    );
+
+    await mailer.sendOtpEmail({
+      to: 'owner@example.com',
+      workspaceName: 'Xưởng Test',
+      code: '123456',
+      expiresMinutes: 10,
+      idempotencyKey: 'otp-reset/otp_test_1',
+    });
+
+    assert.equal(requests.length, 3);
+    for (const r of requests) {
+      assert.equal(r.headers.authorization, 'Bearer re_test_key');
+      assert.equal(r.headers['idempotency-key'], 'otp-reset/otp_test_1');
+    }
+    assert.equal(requests[0].body.from, 'ChốtMẫu <no-reply@mail.chotmau.vn>');
+    assert.deepEqual(requests[0].body.to, ['owner@example.com']);
+    assert.equal(requests[0].body.text, undefined);
+    assert.equal(requests[0].body.html, undefined);
+    assert.deepEqual(requests[0].body.template, {
+      id: 'chotmau-password-reset-otp',
+      variables: {
+        WORKSPACE_NAME: 'Xưởng Test',
+        OTP_CODE: '123456',
+        EXPIRES_MINUTES: 10,
+      },
+    });
+
+    requests.length = 0;
+    responses.push({ status: 403, body: '{"name":"validation_error","message":"domain is not verified"}' });
+    await assert.rejects(
+      () =>
+        mailer.sendOtpEmail({
+          to: 'owner@example.com',
+          workspaceName: 'Xưởng Test',
+          code: '654321',
+          expiresMinutes: 10,
+          idempotencyKey: 'otp-reset/otp_test_2',
+        }),
+      /Resend HTTP 403/
+    );
+    assert.equal(requests.length, 1);
+
+    requests.length = 0;
+    const plainMailer = liveOtpMailer({
+      apiKey: 're_test_key',
+      from: 'ChốtMẫu <onboarding@resend.dev>',
+      templateId: '',
+      apiBaseUrl,
+      maxRetries: 1,
+      baseDelayMs: 10,
+    });
+    assert.ok(plainMailer);
+    responses.push({ status: 200, body: '{"id":"re_msg_2"}' });
+    await plainMailer.sendOtpEmail({
+      to: 'owner@example.com',
+      workspaceName: 'Xưởng Plain',
+      code: '789012',
+      expiresMinutes: 10,
+      idempotencyKey: 'otp-reset/otp_test_3',
+    });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.template, undefined);
+    assert.match(String(requests[0].body.text || ''), /789012/);
+  } finally {
+    await new Promise<void>((resolve) => mockSrv.close(() => resolve()));
+  }
+});
+
+test('SMTP OTP mailer handles multiline EHLO, Google App Password spaces, UTF-8/HTML escaping, and auth errors', async () => {
+  const commands: string[] = [];
+  let capturedMime = '';
+
+  const smtpSrv = net.createServer((sock) => {
+    let state: 'cmd' | 'data' = 'cmd';
+    let buf = '';
+    sock.setEncoding('utf8');
+    sock.write('220 smtp.gmail.com ESMTP ready\r\n');
+    sock.on('data', (chunk: string) => {
+      buf += chunk;
+      if (state === 'data') {
+        const endIdx = buf.indexOf('\r\n.\r\n');
+        if (endIdx !== -1) {
+          capturedMime = buf.slice(0, endIdx);
+          buf = buf.slice(endIdx + 5);
+          state = 'cmd';
+          sock.write('250 2.0.0 OK\r\n');
+        }
+        return;
+      }
+      let nl: number;
+      while ((nl = buf.indexOf('\n')) !== -1) {
+        const line = buf.slice(0, nl).replace(/\r$/, '');
+        buf = buf.slice(nl + 1);
+        commands.push(line);
+        if (line.startsWith('EHLO ')) {
+          sock.write('250-smtp.gmail.com\r\n250-SIZE 35882577\r\n250 AUTH PLAIN LOGIN\r\n');
+        } else if (line.startsWith('AUTH PLAIN ')) {
+          const decoded = Buffer.from(line.slice(11).trim(), 'base64').toString('utf8');
+          if (decoded === '\0smtp-sender@example.test\0abcdefghijklmnop') {
+            sock.write('235 2.7.0 Accepted\r\n');
+          } else {
+            sock.write('535 5.7.8 Invalid credentials\r\n');
+          }
+        } else if (line === 'MAIL FROM:<smtp-sender@example.test>') {
+          sock.write('250 2.1.0 OK\r\n');
+        } else if (line === 'RCPT TO:<smtp-recipient@example.test>') {
+          sock.write('250 2.1.5 OK\r\n');
+        } else if (line === 'DATA') {
+          state = 'data';
+          sock.write('354 Go ahead\r\n');
+          break;
+        } else if (line === 'QUIT') {
+          sock.end('221 Bye\r\n');
+        } else {
+          sock.write('500 Unknown command\r\n');
+        }
+      }
+    });
+  });
+
+  await new Promise<void>((resolve) => smtpSrv.listen(0, '127.0.0.1', () => resolve()));
+  const addr = smtpSrv.address();
+  assert.ok(addr && typeof addr === 'object');
+  const smtpPort = addr.port;
+
+  try {
+    const mailer = liveOtpMailer({
+      apiKey: 're_should_not_be_used',
+      from: 'ChốtMẫu <smtp-sender@example.test>',
+      smtpHost: 'smtp.gmail.com',
+      smtpPort,
+      smtpUser: 'smtp-sender@example.test',
+      smtpPass: 'abcd efgh ijkl mnop',
+      smtpConnectSocket: (_host, port) => net.connect({ host: '127.0.0.1', port }),
+    });
+    assert.ok(mailer);
+
+    await mailer.sendOtpEmail({
+      to: 'smtp-recipient@example.test',
+      workspaceName: '<script>Xưởng</script>',
+      code: '654321',
+      expiresMinutes: 10,
+    });
+
+    assert.ok(commands.includes('MAIL FROM:<smtp-sender@example.test>'));
+    assert.ok(commands.includes('RCPT TO:<smtp-recipient@example.test>'));
+    assert.ok(commands.includes('DATA'));
+    assert.ok(commands.includes('QUIT'));
+
+    const b64Parts = capturedMime.split(/Content-Transfer-Encoding: base64\r\n\r\n/).slice(1).map((p) => {
+      const end = p.indexOf('\r\n--');
+      const raw = (end === -1 ? p : p.slice(0, end)).replace(/\r?\n/g, '');
+      return Buffer.from(raw, 'base64').toString('utf8');
+    });
+    assert.equal(b64Parts.length, 2);
+    assert.match(b64Parts[0], /654321/);
+    assert.match(b64Parts[1], /654321/);
+    assert.ok(b64Parts[1].includes('&lt;script&gt;Xưởng&lt;/script&gt;'));
+    assert.equal(b64Parts[1].includes('<script>Xưởng</script>'), false);
+
+    const badMailer = smtpOtpMailer({
+      host: 'smtp.gmail.com',
+      port: smtpPort,
+      user: 'smtp-sender@example.test',
+      pass: 'wrong-pass',
+      connectSocket: (_host, port) => net.connect({ host: '127.0.0.1', port }),
+    });
+    await assert.rejects(
+      () =>
+        badMailer.sendOtpEmail({
+          to: 'smtp-recipient@example.test',
+          workspaceName: 'Xưởng Lỗi',
+          code: '111222',
+          expiresMinutes: 10,
+        }),
+      /SMTP 535/
+    );
+  } finally {
+    await new Promise<void>((resolve) => smtpSrv.close(() => resolve()));
+  }
+});
+
+test('disconnect inside a savepoint aborts the transaction, lost COMMIT response is never replayed', async (t) => {
+  const { db, cleanup } = await startTestServer();
+  try {
+    db.exec('CREATE TABLE recovery_marker (id integer)');
+    db.beginWrite();
+    db.exec('SAVEPOINT inner_write');
+    db.exec('INSERT INTO recovery_marker VALUES (1)');
+    const pid = db.prepare<{pid: number}>('SELECT pg_backend_pid() AS pid').get()!.pid;
+    execFileSync('psql', ['-X', '-w', '-Atc', 'SELECT pg_terminate_backend(' + pid + ', 3000)']);
+    assert.throws(() => db.exec('RELEASE SAVEPOINT inner_write'));
+    assert.throws(() => db.exec('INSERT INTO recovery_marker VALUES (2)'));
+    db.exec('ROLLBACK');
+    assert.deepEqual(db.prepare('SELECT id FROM recovery_marker').all(), []);
+
+    db.beginWrite();
+    db.exec('INSERT INTO recovery_marker VALUES (3)');
+    const { createRequire } = await import('node:module');
+    const prototype = createRequire(import.meta.url)('pg-native').prototype;
+    const query = prototype.querySync;
+    let commits = 0;
+    const mock = t.mock.method(prototype, 'querySync', function(this: unknown, sql: string, ...args: unknown[]) {
+      const result = query.call(this, sql, ...args);
+      if (sql === 'COMMIT') {
+        commits++;
+        throw new Error('server closed the connection unexpectedly');
+      }
+      return result;
+    });
+    assert.throws(() => db.exec('COMMIT'), /server closed/);
+    db.exec('ROLLBACK');
+    mock.mock.restore();
+    assert.equal(commits, 1);
+    assert.deepEqual(db.prepare('SELECT id FROM recovery_marker').all(), [{ id: 3 }]);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('unexpected database errors return a generic 500 and keep request secrets out of logs', async (t) => {
+  const { baseUrl, db, cleanup } = await startTestServer();
+  try {
+    const log = t.mock.method(console, 'error', () => {});
+    t.mock.method(db, 'prepare', () => { throw new Error('private-db-detail'); });
+    const response = await fetch(baseUrl + '/api/share/private-share-token?probe=private-query');
+    assert.equal(response.status, 500);
+    const body = await response.json();
+    assert.equal(body.code, 'INTERNAL_ERROR');
+    assert.doesNotMatch(JSON.stringify(body), /private-/);
+    assert.equal(log.mock.callCount(), 1);
+    assert.doesNotMatch(log.mock.calls[0].arguments.join(' '), /private-/);
+  } finally {
     await cleanup();
   }
 });

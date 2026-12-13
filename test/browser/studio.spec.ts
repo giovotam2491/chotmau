@@ -11,8 +11,8 @@ test('load Studio on demand, filter and open an existing order', async ({ page }
   const downloads: string[] = [];
   page.on('request', req => downloads.push(new URL(req.url()).pathname));
   await page.goto('/');
-  await expect(page.locator('#hoi-dap ~ #demo .sample-ticket')).toBeAttached();
-  await expect(page.locator('#demo a[href^="/p/demo-"]')).toHaveCount(2);
+  await expect(page.locator('.landing-hero #demo .sample-ticket')).toBeAttached();
+  await expect(page.locator('#final-demo a[href^="/p/demo-"]')).toHaveCount(2);
   expect(downloads).not.toContain('/dist/studio-orders.js');
   await page.locator('#btn-demo-login').click();
   const list = page.locator('#project-list');
@@ -170,12 +170,11 @@ test('retry a failed mobile comment and persist its pin on the selected face', a
 
 test('upload a PDF, sign the rendered proof and reopen the certificate', async ({page}) => {
   const registration = await page.request.post('/api/auth/register', {data:{
-    name:'Xưởng kiểm thử PDF', email:`pdf-${Date.now()}@example.test`, password:'test-password-2026',
+    name:'Xưởng kiểm thử PDF', email:`pdf-${Date.now()}@example.test`, password:'test-password-2026', privacyConsent:'1',
   }});
   expect(registration.status()).toBe(201);
   await page.goto('/');
   await page.locator('#btn-new-project').click();
-  // An actual vector page exercises the bundled PDF worker under the site's CSP.
   const drawing = '0 0.5 0 rg 10 10 50 50 re f\n';
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents 4 0 R >>',
