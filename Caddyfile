@@ -1,5 +1,7 @@
-# Đổi tên miền thật của công ty trước khi chạy: docker compose up -d
 {$APP_DOMAIN:localhost} {
 	encode zstd gzip
-	reverse_proxy chotmau:3456
+	reverse_proxy chotmau:3456 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
 }

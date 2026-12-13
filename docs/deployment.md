@@ -31,7 +31,7 @@ Chủ tài khoản xác thực danh tính trực tiếp trong payOS, liên kết
 
 ## Sao lưu, diễn tập và quay lui
 
-1. Tạm ngưng ghi và chờ các upload đang chạy hoàn tất để bản dump và thư mục uploads cùng thời điểm. Đặt BACKUP_DIR vào nơi riêng, quyền truy cập hạn chế. Chạy pnpm backup với cấu hình PostgreSQL nguồn và DATA_DIR đúng. Mặc định giữ 5 bản. Giữ thêm bản sao ở nơi độc lập đã được duyệt. Bảo quản secret vận hành bằng kênh riêng.
+1. Tạm ngưng ghi và chờ các upload đang chạy hoàn tất để bản dump và thư mục uploads cùng thời điểm. Đặt BACKUP_DIR vào nơi riêng, quyền truy cập hạn chế (Compose tách sẵn volume `/backups`). Cài cron máy chủ chạy `0 3 * * * cd /app && pnpm backup` vào giờ thấp điểm hằng ngày thay vì phụ thuộc timer trong tiến trình Node. Mặc định giữ 5 bản. Giữ thêm bản sao ở nơi độc lập đã được duyệt. Bảo quản secret vận hành bằng kênh riêng.
 2. Trên cụm diễn tập, tạo database mới rỗng và thư mục khôi phục mới rỗng. Cấu hình PGHOST, PGUSER để trỏ vào cụm diễn tập. Chạy lệnh sau từ repo đã build, thay đường dẫn mẫu bằng đường dẫn đã kiểm tra.
 
    ```sh

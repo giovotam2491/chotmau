@@ -16,9 +16,11 @@ services:
       NODE_ENV: production
       PORT: "3456"
       DATA_DIR: /data
+      BACKUP_DIR: /backups
       TRUST_PROXY: "1"
     volumes:
       - chotmau_data:/data
+      - chotmau_backups:/backups
     expose:
       - "3456"
 
@@ -53,6 +55,7 @@ services:
 
 volumes:
   chotmau_data:
+  chotmau_backups:
   caddy_data:
   caddy_config:
   postgres_data:

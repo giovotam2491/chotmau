@@ -183,3 +183,33 @@ export interface AdminRecoveryRow {
   code_hash: string;
   account_id: number;
 }
+
+export interface AuthOtpCodesRow {
+  id: string;
+  workspace_id: string;
+  member_id: string;
+  target_email: string;
+  purpose: string;
+  code_hash: string;
+  attempts: number;
+  created_at: string;
+  expires_at: string;
+  consumed_at: string | null;
+}
+
+export interface MemberTotpRow {
+  member_id: string;
+  workspace_id: string;
+  secret: Buffer;
+  last_step: number;
+  failed_attempts: number;
+  locked_until: string | null;
+  enabled_at: string;
+}
+
+export interface MemberRecoveryCodesRow {
+  code_hash: string;
+  member_id: string;
+  workspace_id: string;
+  created_at: string;
+}

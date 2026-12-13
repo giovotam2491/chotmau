@@ -21,6 +21,18 @@ function dirSizeBytes(targetPath: string): number {
   return total;
 }
 
+const SNAPSHOT_NAME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}(?:-[a-zA-Z0-9]{6})?$/;
+
+function listSnapshotNames(backupsRoot: string) {
+  if (!fs.existsSync(backupsRoot)) return [];
+  return fs.readdirSync(backupsRoot, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && SNAPSHOT_NAME_RE.test(d.name)
+      && fs.existsSync(path.join(backupsRoot, d.name, 'postgres.dump')))
+    .map((d) => d.name)
+    .sort()
+    .reverse();
+}
+
 export async function runBackupSnapshot(dataDir: string, { maxKeep = 5 } = {}) {
   const resolvedDir = path.resolve(dataDir);
   const backupsRoot = process.env.BACKUP_DIR
@@ -37,7 +49,6 @@ export async function runBackupSnapshot(dataDir: string, { maxKeep = 5 } = {}) {
     try {
       await promisify(execFile)('pg_dump', dumpArgs);
     } catch (error) {
-      // execFile errors include the command line, which can contain a database password.
       throw new Error(`pg_dump thất bại (mã ${(error instanceof Error && 'code' in error ? error.code : 'unknown')})`);
     }
     const uploads = path.join(resolvedDir, 'uploads');
@@ -47,14 +58,8 @@ export async function runBackupSnapshot(dataDir: string, { maxKeep = 5 } = {}) {
     fs.rmSync(staging, { recursive: true, force: true });
   }
 
-  // Prune old snapshots beyond retention limit
   const keepCount = Math.max(1, Number(maxKeep) || 5);
-  const entries = fs.readdirSync(backupsRoot, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}(?:-[a-zA-Z0-9]{6})?$/.test(d.name)
-      && fs.existsSync(path.join(backupsRoot, d.name, 'postgres.dump')))
-    .map((d) => d.name)
-    .sort()
-    .reverse();
+  const entries = listSnapshotNames(backupsRoot);
 
   let prunedCount = 0;
   for (const oldName of entries.slice(keepCount)) {
@@ -75,20 +80,16 @@ export function listBackups(dataDir: string) {
   const backupsRoot = process.env.BACKUP_DIR
     ? path.resolve(process.env.BACKUP_DIR)
     : path.join(path.resolve(dataDir), 'backups');
-  if (!fs.existsSync(backupsRoot)) return [];
-  return fs.readdirSync(backupsRoot, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && !d.name.startsWith('.pending-'))
-    .map((d) => {
-      const full = path.join(backupsRoot, d.name);
-      let createdAt = '';
-      try { createdAt = fs.statSync(full).mtime.toISOString(); } catch {}
-      return {
-        name: d.name,
-        sizeBytes: dirSizeBytes(full),
-        created_at: createdAt,
-      };
-    })
-    .sort((a, b) => b.name.localeCompare(a.name));
+  return listSnapshotNames(backupsRoot).map((name) => {
+    const full = path.join(backupsRoot, name);
+    let createdAt = '';
+    try { createdAt = fs.statSync(full).mtime.toISOString(); } catch {}
+    return {
+      name,
+      sizeBytes: dirSizeBytes(full),
+      created_at: createdAt,
+    };
+  });
 }
 
 export function restoreBackupSnapshot(backupDir: string, targetDataDir: string) {
@@ -103,7 +104,24 @@ export function restoreBackupSnapshot(backupDir: string, targetDataDir: string) 
   const destUploads = path.join(dest, 'uploads');
   try {
     if (fs.existsSync(uploads)) fs.cpSync(uploads, destUploads, { recursive: true });
-    execFileSync('pg_restore', ['-w', '--exit-on-error', '--single-transaction', '-d', target, dump]);
+    execFileSync('pg_restore', ['-w', '--no-owner', '--no-acl', '--exit-on-error', '--single-transaction', '-d', target, dump]);
+    const hasWorkspaces = execFileSync('psql', [
+      '-X', '-w', '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-d', target,
+      '-c', "SELECT COALESCE(to_regclass('public.workspaces')::text, '')",
+    ], { encoding: 'utf8' }).trim();
+    if (!hasWorkspaces) {
+      throw new Error('Hậu kiểm thất bại: thiếu bảng workspaces sau khi khôi phục');
+    }
+    const uploadPaths = execFileSync('psql', [
+      '-X', '-w', '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-d', target,
+      '-c', "SELECT DISTINCT image_path FROM (SELECT image_path FROM versions UNION SELECT image_path FROM version_pages) u WHERE image_path LIKE '/uploads/%' AND image_path NOT LIKE '/uploads/demo-%'",
+    ], { encoding: 'utf8' }).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    for (const imgPath of uploadPaths) {
+      const fname = path.posix.basename(imgPath);
+      if (fname && !fs.existsSync(path.join(destUploads, fname))) {
+        throw new Error(`Hậu kiểm thất bại: thiếu tệp đính kèm ${fname} trong bản sao lưu`);
+      }
+    }
   } catch (error) {
     fs.rmSync(destUploads, { recursive: true, force: true });
     throw error;

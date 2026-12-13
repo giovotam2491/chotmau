@@ -13,7 +13,17 @@ CREATE TABLE IF NOT EXISTS payos_orders (
   paid_at TIMESTAMPTZ,
   UNIQUE(workspace_id,request_key)
 );
-ALTER TABLE payos_orders DROP CONSTRAINT IF EXISTS payos_orders_status_check;
-ALTER TABLE payos_orders ADD CONSTRAINT payos_orders_status_check
-  CHECK (status IN ('PENDING','PAID','CANCELLED','EXPIRED','FAILED','REFUNDED'));
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.payos_orders'::regclass
+      AND conname = 'payos_orders_status_check'
+      AND pg_get_constraintdef(oid) LIKE '%REFUNDED%'
+  ) THEN
+    ALTER TABLE payos_orders DROP CONSTRAINT IF EXISTS payos_orders_status_check;
+    ALTER TABLE payos_orders ADD CONSTRAINT payos_orders_status_check
+      CHECK (status IN ('PENDING','PAID','CANCELLED','EXPIRED','FAILED','REFUNDED'));
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS payos_orders_by_workspace ON payos_orders(workspace_id,created_at DESC,order_code DESC);
