@@ -24,7 +24,6 @@ export function ReviewDialogs({
   }, [active]);
   return createPortal(
     <>
-      {/* Modal: Ghim góp ý sửa mẫu */}
       <DialogBackdrop
         id="modal-add-pin"
         role="dialog"
@@ -71,6 +70,10 @@ export function ReviewDialogs({
               />
             </div>
             {pinError && <p id="pin-submit-error" className="field-error" role="alert">{pinError}</p>}
+            <p className="text-xs text-muted" style={{ marginTop: 0, marginBottom: 10 }}>
+              Tên và nội dung góp ý được lưu để xưởng chỉnh sửa bản vẽ theo{' '}
+              <a href="/chinh-sach#bao-mat" target="_blank" rel="noopener">Chính sách dữ liệu</a>.
+            </p>
             <div className="actions-end">
               <button type="button" className="btn" data-close-modal="modal-add-pin">
                 Hủy
@@ -83,7 +86,6 @@ export function ReviewDialogs({
         </div>
       </DialogBackdrop>
 
-      {/* Modal: Chốt duyệt mẫu, Checklist kiểm lỗi & Ký xác nhận */}
       <DialogBackdrop
         id="modal-approve"
         role="dialog"
@@ -116,7 +118,7 @@ export function ReviewDialogs({
             </div>
 
             <div className="checklist-box">
-              <div className="kicker-label">Kiểm tra 3 mục trước khi chốt (đánh dấu đủ 3 ô):</div>
+              <div className="kicker-label">Kiểm tra &amp; xác nhận trước khi chốt (đánh dấu đủ 4 ô):</div>
               <label className="checklist-item">
                 <input type="checkbox" className="chk-prepress" name="prepress" />
                 <span>
@@ -135,6 +137,18 @@ export function ReviewDialogs({
                   Đồng ý khóa mẫu này làm căn cứ sản xuất (mọi thay đổi sau đó tính phí phát sinh riêng).
                 </span>
               </label>
+              <div className="checklist-item">
+                <input type="checkbox" id="chk-prepress-consent" className="chk-prepress" name="prepress" />
+                <span>
+                  <label htmlFor="chk-prepress-consent" style={{ cursor: 'pointer' }}>
+                    Đồng ý xử lý họ tên, SĐT, chữ ký vẽ tay làm thông điệp dữ liệu chốt mẫu theo{' '}
+                  </label>
+                  <a href="/chinh-sach#chu-ky" target="_blank" rel="noopener">
+                    Điều khoản &amp; Bảo mật dữ liệu
+                  </a>
+                  <label htmlFor="chk-prepress-consent" style={{ cursor: 'pointer' }}>.</label>
+                </span>
+              </div>
             </div>
             <div
               className="field-error"
@@ -142,7 +156,7 @@ export function ReviewDialogs({
               hidden={error !== 'checklist'}
               style={{ marginBottom: '10px' }}
             >
-              Vui lòng đánh dấu xác nhận đủ 3 mục kiểm tra trước khi chốt mẫu.
+              Vui lòng đánh dấu xác nhận đủ 4 mục kiểm tra &amp; đồng ý dữ liệu trước khi chốt mẫu.
             </div>
 
             <div
@@ -219,7 +233,6 @@ export function ReviewDialogs({
         </div>
       </DialogBackdrop>
 
-      {/* Modal: Báo đã chuyển khoản đặt cọc */}
       <DialogBackdrop
         id="modal-report-deposit"
         role="dialog"

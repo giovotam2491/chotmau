@@ -2,11 +2,11 @@ import { proofWatermark } from '../ui/review-model';
 import { ReviewPreview } from '../ui/review-preview.tsx';
 import type { DraftPin, ReviewProject } from '../ui/review-model';
 import type { BillingConfig, Member, PayosOrder, StudioWorkspace } from './models';
-import { lazy, Suspense, useSyncExternalStore, useRef, useEffect, useState } from 'react';
+import { lazy, Suspense, useSyncExternalStore, useRef, useEffect, useLayoutEffect, useState } from 'react';
 import { openModal, closeModal } from './dialogs';
 import { SegmentedTabs } from '../ui/interactions';
 import { Artwork } from '../ui/review-artwork';
-import { renderEmpty, renderSpecTable, renderPrintNotes, icon } from '../ui/proof';
+import { renderEmpty, renderSpecTable, renderPrintNotes, resolveComparisonPair, VersionCompareBox, icon } from '../ui/proof';
 import {
   apiFetch,
   bankNameByBin,
@@ -43,6 +43,7 @@ interface StudioState {
   detailTab: string;
   zoom: number;
   showPins: boolean;
+  compareVersions: boolean;
   editingProjectId: string | null;
   lastReadyProject: StudioProject | null;
   billing: BillingConfig | null;
@@ -63,6 +64,7 @@ const state: StudioState = {
   detailTab: 'notes',
   zoom: 1,
   showPins: true,
+  compareVersions: false,
   editingProjectId: null,
   lastReadyProject: null,
   billing: null,
@@ -275,7 +277,10 @@ async function selectProject(projectId: string, keepVersion = false) {
   state.selectedProjectId = projectId;
   state.highlightedPinId = null;
   state.draftPin = null;
-  if (!keepVersion) state.detailTab = 'notes';
+  if (!keepVersion) {
+    state.detailTab = 'notes';
+    state.compareVersions = false;
+  }
   renderProjectList();
 
   const { project } = await apiFetch<{project: StudioProject}>(`/api/projects/${encodeURIComponent(projectId)}`);
@@ -343,14 +348,69 @@ export function StudioDetail() {
   useSyncExternalStore(subscribeSummary, () => detailRevision);
   const [menuOpen, setMenuOpen] = useState(false);
   const pinInput = useRef<HTMLTextAreaElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const selectedProjectId = state.selectedDetail?.id || null;
   useEffect(() => {
     if (state.draftPin) pinInput.current?.focus();
   }, [state.draftPin]);
   useEffect(() => {
+    setMenuOpen(false);
+  }, [selectedProjectId]);
+  useEffect(() => {
     if (!menuOpen) return;
-    const close = () => setMenuOpen(false);
-    document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
+    const handlePointerDown = (event: MouseEvent) => {
+      if (event.target instanceof Node && dropdownRef.current?.contains(event.target)) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener('click', handlePointerDown);
+    return () => document.removeEventListener('click', handlePointerDown);
+  }, [menuOpen]);
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const updateMenuPosition = () => {
+      const btn = moreBtnRef.current;
+      const menu = moreMenuRef.current;
+      if (!btn || !menu) return;
+      const rect = btn.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth || window.innerWidth;
+      const vh = window.innerHeight;
+      if (rect.bottom <= 0 || rect.top >= vh) {
+        setMenuOpen(false);
+        return;
+      }
+      const margin = 12;
+      const gap = 6;
+      const menuWidth = menu.offsetWidth || 216;
+      const menuHeight = menu.offsetHeight || 220;
+
+      const preferRightAlign = rect.left > vw / 2 && rect.right - menuWidth >= margin;
+      const rawLeft = preferRightAlign ? rect.right - menuWidth : rect.left;
+      const maxLeft = Math.max(margin, vw - menuWidth - margin);
+      const left = Math.min(Math.max(rawLeft, margin), maxLeft);
+
+      const spaceBelow = vh - rect.bottom - margin;
+      const spaceAbove = rect.top - margin;
+      const flipUp = menuHeight + gap > spaceBelow && spaceAbove > spaceBelow;
+      const rawTop = flipUp ? rect.top - gap - menuHeight : rect.bottom + gap;
+      const maxTop = Math.max(margin, vh - menuHeight - margin);
+      const top = Math.min(Math.max(rawTop, margin), maxTop);
+
+      menu.style.left = `${Math.round(left)}px`;
+      menu.style.top = `${Math.round(top)}px`;
+      menu.style.setProperty(
+        '--dropdown-origin',
+        `${flipUp ? 'bottom' : 'top'} ${preferRightAlign ? 'right' : 'left'}`,
+      );
+    };
+    updateMenuPosition();
+    window.addEventListener('resize', updateMenuPosition);
+    window.addEventListener('scroll', updateMenuPosition, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('resize', updateMenuPosition);
+      window.removeEventListener('scroll', updateMenuPosition, true);
+    };
   }, [menuOpen]);
   if (!state.selectedDetail) return renderEmpty('Chọn một đơn duyệt mẫu', 'Chọn đơn ở danh sách bên trái hoặc bấm "+ Tạo phiếu duyệt mới" ở góc trên để gửi link cho khách.');
   const project = state.selectedDetail;
@@ -574,10 +634,12 @@ export function StudioDetail() {
     activateAnn(e);
   }
 
-  function toggleMenu(e: React.MouseEvent<HTMLButtonElement>) {
-    e.stopPropagation();
-    setMenuOpen(value => !value);
+  function toggleMenu() {
+    setMenuOpen((value) => !value);
   }
+
+  const comparePair = resolveComparisonPair(project.versions, activeVersion);
+  const activePageIdx = Math.max(0, pages.findIndex((pg) => pg.id === activePage?.id));
 
   const versionPillsHtml = project.versions.map((v) => {
     const isActive = v.id === activeVersion?.id ? ' active' : '';
@@ -886,7 +948,7 @@ export function StudioDetail() {
   return (
     <>
       <div className="panel-header" style={{ flexWrap: 'wrap' }}>
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div className="actions-row">
             <span className="panel-title">{project.title}</span>
             <span className={`badge ${meta.cls}`}>{meta.label}</span>
@@ -964,24 +1026,50 @@ export function StudioDetail() {
           <a className="btn btn-sm" href={shareUrl} target="_blank" rel="noopener">
             {icon('external')} Xem link khách
           </a>
-          <div className="dropdown" id="detail-more-dropdown" onKeyDown={event => {
-            if (menuOpen && event.key === 'Escape') {
-              event.stopPropagation();
-              setMenuOpen(false);
-              event.currentTarget.querySelector('button')?.focus();
-            }
-          }}>
+          <div
+            className="dropdown"
+            id="detail-more-dropdown"
+            ref={dropdownRef}
+            onKeyDown={(event) => {
+              if (!menuOpen) return;
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                setMenuOpen(false);
+                moreBtnRef.current?.focus();
+                return;
+              }
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                const items = Array.from(
+                  moreMenuRef.current?.querySelectorAll<HTMLButtonElement>('.dropdown-item:not(:disabled)') || [],
+                );
+                if (!items.length) return;
+                event.preventDefault();
+                const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+                const next =
+                  event.key === 'ArrowDown'
+                    ? (idx + 1) % items.length
+                    : (idx <= 0 ? items.length - 1 : idx - 1);
+                items[next]?.focus();
+              }
+            }}
+          >
             <button
               type="button"
               className="btn btn-sm"
               onClick={toggleMenu}
               id="btn-detail-more"
-              aria-controls="detail-more-menu" aria-expanded={menuOpen}
-              aria-haspopup="menu"
+              ref={moreBtnRef}
+              aria-controls="detail-more-menu"
+              aria-expanded={menuOpen}
             >
               Thao tác {icon('chevronDown')}
             </button>
-            <div className={menuOpen ? "dropdown-menu open" : "dropdown-menu"} id="detail-more-menu" role="menu" inert={!menuOpen}>
+            <div
+              className={menuOpen ? "dropdown-menu open" : "dropdown-menu"}
+              id="detail-more-menu"
+              ref={moreMenuRef}
+              inert={!menuOpen}
+            >
               {approvedDone ? (
                 <button type="button" className="dropdown-item" onClick={handleCopyZalo} id="btn-copy-zalo">
                   {icon('copy')} Copy link Zalo
@@ -1016,9 +1104,13 @@ export function StudioDetail() {
               >
                 {icon('plus')} Tái bản thành đơn mới
               </button>
-              <button type="button" className="dropdown-item" onClick={handleRotateLink} id="btn-rotate-link">
-                {icon('lock')} Đổi link bảo mật mới
-              </button>
+              {isOwner() ? (
+                <button type="button" className="dropdown-item" onClick={handleRotateLink} id="btn-rotate-link">
+                  {icon('lock')} Đổi link bảo mật mới
+                </button>
+              ) : (
+                ''
+              )}
               {canUnconfirmDeposit ? (
                 <button
                   type="button"
@@ -1062,9 +1154,27 @@ export function StudioDetail() {
 
       <div className="version-bar no-print">
         <div className="version-pills">{versionPillsHtml}</div>
-        <div className="text-xs text-muted">
-          {activeVersion?.is_locked ? 'Bản này đã khóa' : 'Đang mở duyệt'} • Bấm{' '}
-          <strong>Copy link Zalo</strong> để gửi cho khách
+        <div className="actions-row" style={{ gap: '8px', flexWrap: 'wrap' }}>
+          <div className="text-xs text-muted">
+            {activeVersion?.is_locked ? 'Bản này đã khóa' : 'Đang mở duyệt'} • Bấm{' '}
+            <strong>Copy link Zalo</strong> để gửi cho khách
+          </div>
+          {comparePair && (
+            <button
+              type="button"
+              id="btn-studio-compare"
+              className={`btn btn-sm${state.compareVersions ? ' btn-primary' : ''}`}
+              aria-pressed={state.compareVersions}
+              onClick={() => {
+                state.compareVersions = !state.compareVersions;
+                renderDetail();
+              }}
+            >
+              {state.compareVersions
+                ? 'Đóng so sánh'
+                : `So sánh V${comparePair.older.version_number} ↔ V${comparePair.newer.version_number}`}
+            </button>
+          )}
         </div>
       </div>
 
@@ -1081,6 +1191,17 @@ export function StudioDetail() {
               <div className="callout callout-warn no-print text-xs" style={{ marginBottom: '10px' }}>
                 Phiên bản này đã khóa (chỉ xem).
               </div>
+            )}
+            {state.compareVersions && comparePair && (
+              <VersionCompareBox
+                older={comparePair.older}
+                newer={comparePair.newer}
+                pageIndex={activePageIdx}
+                onClose={() => {
+                  state.compareVersions = false;
+                  renderDetail();
+                }}
+              />
             )}
             <div id="studio-artwork-stage">{<Artwork {...artworkProps} />}</div>
             {activeVersion?.note ? (
@@ -1464,7 +1585,6 @@ async function openUpgradeModal() {
     const { billing } = await apiFetch<{billing: BillingConfig}>('/api/billing/info');
     state.billing = billing;
   } catch {
-    // fallback defaults
   }
   publishSummary();
   openModal('modal-upgrade');
@@ -1491,21 +1611,104 @@ export async function resetDemo() {
   }
 }
 
-export async function login(details: FormData) {
+export async function login(details: FormData): Promise<{ requiresOtp: boolean; ok: boolean }> {
   const identifier = String(details.get('identifier') || '').trim();
+  const otpRaw = String(details.get('otpCode') || '').trim();
   try {
-    await apiFetch('/api/auth/login', {
+    const res = await apiFetch<{ workspace?: StudioWorkspace; requiresOtp?: boolean }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ identifier, email: identifier, password: details.get('password'), 'cf-turnstile-response': details.get('cf-turnstile-response') }),
+      body: JSON.stringify({
+        identifier,
+        email: identifier,
+        password: details.get('password'),
+        ...(otpRaw ? { otpCode: otpRaw } : {}),
+        'cf-turnstile-response': details.get('cf-turnstile-response'),
+      }),
     });
+    if (res.requiresOtp) {
+      showToast('Tài khoản đang bật OTP 2 lớp. Nhập mã 6 số Authenticator hoặc mã khôi phục.', 'info');
+      return { requiresOtp: true, ok: false };
+    }
     await bootstrap();
     showToast('Đăng nhập thành công!', 'success');
+    return { requiresOtp: false, ok: true };
   } catch (err) {
     showToast(errorMessage(err), 'error');
+    return { requiresOtp: false, ok: false };
   }
 }
 
+export async function requestOtpReset(identifier: string, turnstileToken?: string) {
+  const res = await apiFetch<{ ok: boolean; message: string }>('/api/auth/otp/request-reset', {
+    method: 'POST',
+    body: JSON.stringify({
+      identifier: identifier.trim(),
+      ...(turnstileToken ? { 'cf-turnstile-response': turnstileToken } : {}),
+    }),
+  });
+  showToast(res.message || 'Đã kiểm tra yêu cầu gửi mã OTP.', 'success');
+  return res;
+}
+
+export async function resetPasswordWithOtp(payload: {
+  identifier: string;
+  method: 'email' | 'totp';
+  code: string;
+  newPassword: string;
+  'cf-turnstile-response'?: string;
+}) {
+  const res = await apiFetch<{ ok: boolean }>('/api/auth/otp/reset-password', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  showToast('Đã đặt lại mật khẩu thành công! Mời bạn đăng nhập lại.', 'success');
+  return res;
+}
+
+export async function updateRecoveryEmail(email: string, currentPassword: string) {
+  const { workspace } = await apiFetch<{ workspace: StudioWorkspace }>('/api/auth/recovery-email', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim(), currentPassword }),
+  });
+  state.workspace = workspace;
+  publishSummary();
+  showToast('Đã cập nhật Email nhận mã OTP khôi phục!', 'success');
+  return workspace;
+}
+
+export async function beginTotpSetup() {
+  return apiFetch<{ setupToken: string; secret: string; otpauthUrl: string }>('/api/auth/totp/setup', {
+    method: 'POST',
+  });
+}
+
+export async function enableTotp(payload: { setupToken: string; code: string; currentPassword: string }) {
+  const res = await apiFetch<{ recoveryCodes: string[]; workspace: StudioWorkspace }>('/api/auth/totp/enable', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  state.workspace = res.workspace;
+  publishSummary();
+  showToast('Đã bật xác thực 2 lớp OTP! Hãy lưu lại 6 mã khôi phục.', 'success');
+  return res;
+}
+
+export async function disableTotp(payload: { currentPassword: string; code: string }) {
+  const res = await apiFetch<{ workspace: StudioWorkspace }>('/api/auth/totp/disable', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  state.workspace = res.workspace;
+  publishSummary();
+  showToast('Đã tắt xác thực 2 lớp OTP.', 'success');
+  return res;
+}
+
 export async function register(details: FormData) {
+  if (details.get('privacyConsent') !== '1') {
+    showToast('Vui lòng tích đồng ý Điều khoản sử dụng và Chính sách bảo vệ dữ liệu cá nhân.', 'error');
+    return;
+  }
   try {
     await apiFetch('/api/auth/register', {
       method: 'POST',
@@ -1603,7 +1806,7 @@ export async function saveProject(e: React.FormEvent<HTMLFormElement>, setProgre
       watermarkEnabled: fields.has('pf-watermark'),
     };
 
-    if (!editing || isOwner()) {
+    if (isOwner()) {
       payload.totalAmount = Number(fields.get('pf-total') || 0);
       payload.depositAmount = Number(fields.get('pf-deposit') || 0);
       payload.accessPin = String(fields.get('pf-pin') || '').trim();
@@ -1844,7 +2047,6 @@ async function refreshIfChanged() {
       showToast('Có cập nhật mới từ khách hàng hoặc xưởng!', 'default');
     }
   } catch {
-    // ignore background polling transient errors
   }
 }
 

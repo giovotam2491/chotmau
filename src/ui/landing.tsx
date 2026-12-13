@@ -1,6 +1,6 @@
 import { Challenge } from './turnstile';
-import { apiFetch } from './common.ts';
-import { HeroTitle, MagneticDemo } from './landing-interactions.tsx';
+import { apiFetch, showToast } from './common.ts';
+import { HeroTitle } from './landing-interactions.tsx';
 import { HeroProof } from '../studio/hero-proof.tsx';
 import { PasswordField } from '../studio/dialogs.tsx';
 import { ThemeToggle, SegmentedTabs } from './interactions.tsx';
@@ -22,7 +22,7 @@ function SupportLink({ id, className, children }: { id: string, className?: stri
   return <a href={url || '#auth-card'} id={id} className={className} target={url ? '_blank' : undefined} rel={url ? 'noopener noreferrer' : undefined}>{children}</a>;
 }
 
-type AuthTab = 'login' | 'register';
+type AuthTab = 'login' | 'register' | 'forgot';
 const AuthContext = createContext<{
   tab: AuthTab;
   select: (tab: AuthTab) => void;
@@ -99,8 +99,7 @@ export function LandingHeader() {
   );
 }
 
-function DemoButton({ hero = false }: { hero?: boolean }) {
-  const [challengeRound, setChallengeRound] = useState(0);
+function DemoButton({ id }: { id: string }) {
   const [pending, setPending] = useState(false);
 
   async function enter() {
@@ -113,20 +112,28 @@ function DemoButton({ hero = false }: { hero?: boolean }) {
     }
   }
 
-  const label = pending ? 'Đang mở Xưởng Demo...' : hero ? 'Dùng thử Xưởng Demo ngay' : 'Dùng thử Xưởng Demo';
-  if (!hero) return (
-    <button type="button" className="btn btn-sm" id="btn-login-demo-quick" onClick={enter} disabled={pending} aria-busy={pending}>{label}</button>
-  );
-  return (
-    <button type="button" className="u002-btn" id="btn-demo-login" onClick={enter} disabled={pending} aria-busy={pending}>
-    <span className="u002-fill" aria-hidden="true"></span>
-    <span className="u002-txt u002-label">{label}</span>
-    <span className="u002-orb" aria-hidden="true">
-      <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
-      <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
-    </span>
-  </button>
-  );
+  return <button type="button" className="btn btn-primary" id={id} onClick={enter} disabled={pending} aria-busy={pending}>
+    {pending ? 'Đang mở Xưởng Demo...' : 'Dùng thử Xưởng Demo'}
+  </button>;
+}
+
+function StickyDemo() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const hero = document.getElementById('btn-demo-login')!;
+    const form = document.querySelector<HTMLElement>('#auth-card .auth-shell')!;
+    const footer = document.getElementById('final-demo')!;
+    const observer = new IntersectionObserver(() => {
+      const onScreen = (element: HTMLElement) => {
+        const { top, bottom } = element.getBoundingClientRect();
+        return bottom > 0 && top < window.innerHeight;
+      };
+      setVisible(hero.getBoundingClientRect().bottom <= 0 && !onScreen(form) && !onScreen(footer));
+    });
+    [hero, form, footer].forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, []);
+  return visible && <div className="sticky-demo"><DemoButton id="sticky-demo-button" /></div>;
 }
 
 export function Hero() {
@@ -143,32 +150,37 @@ export function Hero() {
               Gửi 1 đường link qua Zalo để khách chạm ảnh hoặc PDF nhiều trang ghim chỗ sửa, ký tay khóa bản in và quét VietQR đặt cọc.
             </p>
             <div className="hero-cta-row" data-enter="" data-delay="115">
-              <button type="button" className="btn btn-primary" id="btn-hero-start" onClick={() => auth.jump("register")}>
+              <DemoButton id="btn-demo-login" />
+              <button type="button" className="btn" id="btn-hero-start" onClick={() => auth.jump("register")}>
                 Tạo xưởng miễn phí
               </button>
-              <a className="btn" href="#demo">Xem phiếu mẫu thực tế ↓</a>
             </div>
-            <div className="hero-facts-inline" data-enter="" data-delay="135">
-              <span>Mở thẳng trên Zalo</span>
-              <span>Khóa PIN 4 số</span>
-              <span>In Lệnh SX khổ A4</span>
+            <div className="hero-trust-row" data-enter="" data-delay="135">
+              <span className="hero-trust-item">
+                <svg className="hero-trust-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                Khách mở trên Zalo · Không cần đăng nhập
+              </span>
+              <span className="hero-trust-item">
+                <svg className="hero-trust-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                Miễn phí 5 đơn đầu · Không cần thẻ
+              </span>
+              <span className="hero-trust-item">
+                <svg className="hero-trust-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                Tự khóa Bản V1 khi lên Bản V2
+              </span>
               <SupportLink id="btn-zalo-support-hero" className="hero-support-link">Zalo hỗ trợ cài mẫu →</SupportLink>
             </div>
           </div>
 
-          <div className="hero-preview-card" data-enter="" data-delay="90">
-            <div className="hero-preview-head">
-              <span className="hero-preview-title">Phiếu duyệt · Bảng hiệu Tiệm hoa Mộc Miên</span>
-              <span className="badge badge-approved">Bản 2 · Đã khóa Bản 1</span>
-            </div>
-            <div className="hero-preview-stage">
-              <img src="/artwork/moc-mien-v2.svg" alt="Mẫu bảng hiệu Tiệm hoa Mộc Miên trên bàn duyệt ChốtMẫu" width="640" height="320" fetchPriority="high" />
-            </div>
-            <div className="hero-preview-foot">
-              <span className="text-xs text-muted">2 mặt bản vẽ · Chữ ký tay + VietQR cọc 1.500.000đ</span>
-              <a href="#demo" className="hero-preview-link">Chạm ghim &amp; xoay 3D thử ↓</a>
-            </div>
-          </div>
+          <div id="demo"><HeroProof /></div>
+        </div>
+        <div className="format-strip" aria-label="Định dạng và đầu ra hỗ trợ">
+          <strong style={{ color: "var(--cm-ink)" }}>Hỗ trợ file:</strong>
+          <span className="format-pill">PDF tách 20 trang</span>
+          <span className="format-pill">PNG / JPG nét cao</span>
+          <span className="format-pill">SVG / WebP</span>
+          <span className="format-pill">Bảng hiệu 2 mặt &amp; 3D</span>
+          <span className="format-pill">Lệnh SX khổ A4</span>
         </div>
       </div>
     </section>
@@ -180,7 +192,7 @@ export function Comparison() {
     <section className="band-tint" id="so-sanh">
       <div className="landing-wrap">
         <div className="section-head" data-enter="" data-delay="0">
-          <h2 className="section-title">Chấm dứt duyệt miệng trên Zalo. <span className="muted">Khóa chứng cứ trước khi xuất kẽm.</span></h2>
+          <h2 className="section-title">Từ tin nhắn Zalo đến phiếu duyệt có chữ ký</h2>
         </div>
 
         <div className="compare-grid">
@@ -190,9 +202,9 @@ export function Comparison() {
               <span className="badge badge-cancelled">Dễ đền đơn</span>
             </div>
             <ul className="compare-list">
-              <li>Tin nhắn trôi mất, khách dặn sửa 3 chỗ nhưng thợ dễ sót 1 chỗ.</li>
-              <li>In sai bản V1 cũ rồi khó đối chất vì không có chữ ký chốt bản vẽ.</li>
-              <li>Gửi ảnh gốc dễ bị mang sang xưởng khác báo giá lại hoặc quên cọc.</li>
+              <li>Góp ý trôi trong tin nhắn, thợ dễ sửa sót.</li>
+              <li>Thiếu chữ ký, dễ in nhầm bản cũ.</li>
+              <li>Ảnh gốc dễ bị sao chép, tiền cọc dễ bị quên.</li>
             </ul>
           </div>
 
@@ -202,9 +214,9 @@ export function Comparison() {
               <span className="badge badge-approved">Khóa bản in</span>
             </div>
             <ul className="compare-list">
-              <li>Bản V1 tự khóa ngay khi tải V2, thợ chỉ xuất kẽm đúng bản mới nhất.</li>
-              <li>Ghim tọa độ trực tiếp lên ảnh/PDF + đánh dấu 3 cam kết + chữ ký tay.</li>
-              <li>Chốt xong tự bật VietQR thu cọc đúng STK xưởng và in Lệnh SX khổ A4.</li>
+              <li>Tải V2, tự khóa V1 trước khi xuất kẽm.</li>
+              <li>Ghim đúng chỗ sửa, ký tay chốt bản.</li>
+              <li>Thu cọc qua VietQR, in lệnh sản xuất A4.</li>
             </ul>
           </div>
         </div>
@@ -213,20 +225,36 @@ export function Comparison() {
   );
 }
 
+function FeatureCard({ mobile, wide, first, kicker, title, children }: React.PropsWithChildren<{
+  mobile: boolean; wide: boolean; first: boolean; kicker: string; title: string;
+}>) {
+  if (mobile) return <details className="feature-disclosure" name="landing-features" open={first}>
+    <summary>{title}</summary>
+    <div className="feature-content">{children}</div>
+  </details>;
+  return <article className={`bento-card bento-span-${wide ? 4 : 2}`}>
+    <div><div className="bento-kicker">{kicker}</div><h3 className="bento-title">{title}</h3></div>
+    {children}
+  </article>;
+}
+
 export function Features() {
+  const [mobile, setMobile] = useState(() => matchMedia('(max-width: 719px)').matches);
+  useEffect(() => {
+    const query = matchMedia('(max-width: 719px)');
+    const update = () => setMobile(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   return (
     <section className="section-block" id="tinh-nang">
       <div className="section-head" data-enter="" data-delay="0">
-        <h2 className="section-title">Công cụ chuyên biệt cho xưởng in. <span className="muted">Đầy đủ từ tách PDF tới đối soát tiền cọc.</span></h2>
+        <h2 className="section-title">Công cụ cho xưởng in</h2>
       </div>
 
       <div className="bento-grid">
-        <article className="bento-card bento-span-4" data-enter="" data-delay="0">
-          <div>
-            <div className="bento-kicker">01 · Dàn trang &amp; PDF</div>
-            <h3 className="bento-title">Tách PDF 20 trang &amp; Ghim tọa độ đa mặt</h3>
-            <p className="bento-desc">Tự động tách từng trang catalogue, menu hay file 2 mặt ngay trên trình duyệt. Khách chạm đúng tọa độ cần chỉnh sửa, thợ theo dõi tiến độ từng ghim mà không sót chi tiết.</p>
-          </div>
+        <FeatureCard mobile={mobile} wide={true} first={true} kicker="01 · Dàn trang &amp; PDF" title="Tách PDF 20 trang &amp; Ghim tọa độ đa mặt">
+          <p className="bento-desc">Tự động tách từng trang catalogue, menu hay file 2 mặt ngay trên trình duyệt. Khách chạm đúng tọa độ cần chỉnh sửa, thợ theo dõi tiến độ từng ghim mà không sót chi tiết.</p>
           <div className="u214 u214-t">
             <div className="row-between" style={{ marginBottom: "10px" }}>
               <span className="mono text-xs" style={{ fontWeight: "700" }}>Catalogue_V2.pdf · 6/20 trang</span>
@@ -236,14 +264,10 @@ export function Features() {
               <i style={{ "--i": "0", "--h": ".55" } as CSSProperties}></i><i style={{ "--i": "1", "--h": ".92" } as CSSProperties}></i><i style={{ "--i": "2", "--h": ".70" } as CSSProperties}></i><i style={{ "--i": "3", "--h": "1" } as CSSProperties}></i><i style={{ "--i": "4", "--h": ".64" } as CSSProperties}></i><i style={{ "--i": "5", "--h": ".82" } as CSSProperties}></i>
             </div>
           </div>
-        </article>
+        </FeatureCard>
 
-        <article className="bento-card bento-span-2" data-enter="" data-delay="45">
-          <div>
-            <div className="bento-kicker">02 · Bảo vệ file gốc</div>
-            <h3 className="bento-title">Khóa PIN 4 số &amp; Watermark</h3>
-            <p className="bento-desc">Chống tải trộm maket mang đi nơi khác báo giá; chặn truy cập URL ảnh trực tiếp từ máy chủ.</p>
-          </div>
+        <FeatureCard mobile={mobile} wide={false} first={false} kicker="02 · Bảo vệ file gốc" title="Khóa PIN 4 số &amp; Watermark">
+          <p className="bento-desc">Chống tải trộm maket mang đi nơi khác báo giá; chặn truy cập URL ảnh trực tiếp từ máy chủ.</p>
           <div className="u214 u214-t">
             <div className="row-between">
               <div className="u214-sh" aria-hidden="true">
@@ -252,45 +276,33 @@ export function Features() {
               <span className="mono" style={{ fontSize: "16px", fontWeight: "800", letterSpacing: "0.28em" }}>••••</span>
             </div>
           </div>
-        </article>
+        </FeatureCard>
 
-        <article className="bento-card bento-span-2" data-enter="" data-delay="0">
-          <div>
-            <div className="bento-kicker">03 · Thu cọc VietQR</div>
-            <h3 className="bento-title">VietQR Tự Động</h3>
-            <p className="bento-desc">Khách ký xong là hiện ngay mã VietQR điền sẵn số tiền cọc &amp; nội dung đối soát.</p>
-          </div>
+        <FeatureCard mobile={mobile} wide={false} first={false} kicker="03 · Thu cọc VietQR" title="VietQR Tự Động">
+          <p className="bento-desc">Khách ký xong là hiện ngay mã VietQR điền sẵn số tiền cọc &amp; nội dung đối soát.</p>
           <div className="bento-mini row-between">
             <span className="mono" style={{ fontWeight: "700" }}>MB • 2.600.000đ</span>
             <span className="badge badge-approved">Tự điền STK</span>
           </div>
-        </article>
+        </FeatureCard>
 
-        <article className="bento-card bento-span-2" data-enter="" data-delay="45">
-          <div>
-            <div className="bento-kicker">04 · Phân quyền 3 vai trò</div>
-            <h3 className="bento-title">Chủ / Kế toán / Thợ</h3>
-            <p className="bento-desc">Tài khoản Thợ bị ẩn hoàn toàn giá tiền từ API; Kế toán xem giá và xác nhận tiền cọc.</p>
-          </div>
+        <FeatureCard mobile={mobile} wide={false} first={false} kicker="04 · Phân quyền 3 vai trò" title="Chủ / Kế toán / Thợ">
+          <p className="bento-desc">Tài khoản Thợ bị ẩn hoàn toàn giá tiền từ API; Kế toán xem giá và xác nhận tiền cọc.</p>
           <div className="u214 u214-t">
             <div className="row-between">
               <div className="u214-av" aria-hidden="true"><i></i><i></i><i></i></div>
               <span className="text-xs" style={{ fontWeight: "700" }}>Chủ xưởng · Kế toán · Thợ</span>
             </div>
           </div>
-        </article>
+        </FeatureCard>
 
-        <article className="bento-card bento-span-2" data-enter="" data-delay="90">
-          <div>
-            <div className="bento-kicker">05 · Lệnh sản xuất</div>
-            <h3 className="bento-title">Xuất Lệnh SX Khổ A4</h3>
-            <p className="bento-desc">In bản A4 sạch nét kèm chữ ký khách, quy cách vật liệu, ghi chú thợ &amp; dấu xác nhận.</p>
-          </div>
+        <FeatureCard mobile={mobile} wide={false} first={false} kicker="05 · Lệnh sản xuất" title="Xuất Lệnh SX Khổ A4">
+          <p className="bento-desc">In bản A4 sạch nét kèm chữ ký khách, quy cách vật liệu, ghi chú thợ &amp; dấu xác nhận.</p>
           <div className="bento-mini row-between">
             <span className="mono" style={{ fontWeight: "700" }}>Lệnh in khổ A4</span>
             <span className="badge badge-locked">Sẵn sàng in</span>
           </div>
-        </article>
+        </FeatureCard>
       </div>
     </section>
   );
@@ -300,7 +312,7 @@ export function Workflow() {
   return (
     <section className="section-block" id="quy-trinh">
       <div className="section-head" data-enter="" data-delay="0">
-        <h2 className="section-title">Quy trình 3 bước khép kín. <span className="muted">Từ file PDF đến chuyển khoản cọc trong 1 đường link.</span></h2>
+        <h2 className="section-title">Ba bước từ maket đến tiền cọc</h2>
       </div>
 
       <div className="workflow-diagram" id="workflow-diagram" aria-hidden="true">
@@ -332,20 +344,20 @@ export function Workflow() {
       <div className="steps-grid">
         <article className="step-card" data-step-index="0" data-enter="" data-delay="0">
           <div className="step-num mono">Bước 1 · Lên phiếu</div>
-          <h3 style={{ margin: "0 0 8px", fontSize: "17px" }}>Up ảnh 2 mặt hoặc tách PDF tới 20 trang</h3>
-          <p className="text-muted" style={{ margin: "0" }}>Tạo phiếu trong 30 giây, phủ chữ đóng dấu bảo vệ và đặt mã PIN 4 số cho mẫu độc quyền.</p>
+          <h3 style={{ margin: "0 0 8px", fontSize: "17px" }}>Tải ảnh hai mặt hoặc PDF</h3>
+          <p className="text-muted" style={{ margin: "0" }}>Tách tới 20 trang, bảo vệ mẫu bằng watermark và PIN.</p>
         </article>
 
         <article className="step-card" data-step-index="1" data-enter="" data-delay="45">
           <div className="step-num mono">Bước 2 · Chạm ảnh góp ý</div>
-          <h3 style={{ margin: "0 0 8px", fontSize: "17px" }}>Gửi link Zalo để khách chấm đúng chỗ sửa</h3>
-          <p className="text-muted" style={{ margin: "0" }}>Khách mở trên điện thoại không cần tài khoản, chạm đúng tọa độ ảnh để ghi chú và phản hồi.</p>
+          <h3 style={{ margin: "0 0 8px", fontSize: "17px" }}>Gửi link duyệt qua Zalo</h3>
+          <p className="text-muted" style={{ margin: "0" }}>Khách chạm lên mẫu để ghim góp ý ngay trên điện thoại.</p>
         </article>
 
         <article className="step-card" data-step-index="2" data-enter="" data-delay="90">
           <div className="step-num mono">Bước 3 · Ký chốt &amp; đặt cọc</div>
-          <h3 style={{ margin: "0 0 8px", fontSize: "17px" }}>Chốt lệnh A4 và bật mã VietQR tự động</h3>
-          <p className="text-muted" style={{ margin: "0" }}>Khách tick 3 cam kết và ký tay để khóa bản V2, hệ thống bật ngay mã VietQR chuyển khoản đúng STK xưởng.</p>
+          <h3 style={{ margin: "0 0 8px", fontSize: "17px" }}>Khách ký và quét VietQR</h3>
+          <p className="text-muted" style={{ margin: "0" }}>Chữ ký khóa bản in. Xưởng nhận cọc và in lệnh A4.</p>
         </article>
       </div>
     </section>
@@ -354,18 +366,108 @@ export function Workflow() {
 
 export function WorkshopAccess() {
   const auth = useContext(AuthContext)!;
+  const studioVisible = studio.useWorkspaceVisible();
   const [challengeRound, setChallengeRound] = useState(0);
-  const [pending, setPending] = useState<AuthTab | null>(null);
+  const [pending, setPending] = useState<AuthTab | 'send-otp' | null>(null);
+  const [needsOtp, setNeedsOtp] = useState(false);
+  const [forgotMethod, setForgotMethod] = useState<'email' | 'totp'>('email');
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [emailOtpEnabled, setEmailOtpEnabled] = useState(false);
+  const [otpSentHint, setOtpSentHint] = useState('');
 
-  async function submit(event: FormEvent<HTMLFormElement>, mode: AuthTab) {
+  useEffect(() => {
+    fetch('/api/auth/challenge')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { emailOtpEnabled?: boolean } | null) => {
+        if (data && typeof data.emailOtpEnabled === 'boolean') {
+          setEmailOtpEnabled(data.emailOtpEnabled);
+          if (!data.emailOtpEnabled) setForgotMethod('totp');
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (auth.tab !== 'login') setNeedsOtp(false);
+    if (auth.tab !== 'forgot') setOtpSentHint('');
+  }, [auth.tab]);
+
+  useEffect(() => {
+    if (!studioVisible) setNeedsOtp(false);
+  }, [studioVisible]);
+
+  async function submit(event: FormEvent<HTMLFormElement>, mode: 'login' | 'register') {
+    event.preventDefault();
+    if (pending) return;
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    setPending(mode);
+    try {
+      if (mode === 'login') {
+        const res = await studio.login(values);
+        if (res.requiresOtp) {
+          setNeedsOtp(true);
+          window.setTimeout(() => document.getElementById('login-otp')?.focus(), 60);
+        } else if (res.ok) {
+          setNeedsOtp(false);
+          if (String(values.get('otpCode') || '').trim()) form.reset();
+        } else if (needsOtp) {
+          window.setTimeout(() => document.getElementById('login-otp')?.focus(), 60);
+        }
+      } else {
+        await studio.register(values);
+      }
+    } finally {
+      setChallengeRound((n) => n + 1);
+      setPending(null);
+    }
+  }
+
+  async function submitRequestOtp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const values = new FormData(event.currentTarget);
-    setPending(mode);
+    const identifier = String(values.get('identifier') || '').trim();
+    const token = String(values.get('cf-turnstile-response') || '');
+    setPending('send-otp');
     try {
-      await studio[mode](values);
+      const res = await studio.requestOtpReset(identifier, token || undefined);
+      setForgotIdentifier(identifier);
+      setOtpSentHint(res.message);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không gửi được mã OTP.', 'error');
     } finally {
-      setChallengeRound(n => n + 1);
+      setChallengeRound((n) => n + 1);
+      setPending(null);
+    }
+  }
+
+  async function submitForgot(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const identifier = String(values.get('identifier') || '').trim();
+    const code = String(values.get('code') || '').trim();
+    const newPassword = String(values.get('newPassword') || '');
+    const token = String(values.get('cf-turnstile-response') || '');
+    setPending('forgot');
+    try {
+      await studio.resetPasswordWithOtp({
+        identifier,
+        method: forgotMethod,
+        code,
+        newPassword,
+        ...(token ? { 'cf-turnstile-response': token } : {}),
+      });
+      form.reset();
+      setForgotIdentifier('');
+      setOtpSentHint('');
+      auth.jump('login');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không đặt lại được mật khẩu.', 'error');
+    } finally {
+      setChallengeRound((n) => n + 1);
       setPending(null);
     }
   }
@@ -375,7 +477,7 @@ export function WorkshopAccess() {
       <div className="auth-section-grid">
         <div className="security-cards">
           <div className="section-head" data-enter="" data-delay="0" style={{ marginBottom: "var(--space-4)" }}>
-            <h2 className="section-title">Bảo mật file gốc. <span className="muted">Tách quyền Chủ xưởng, Kế toán &amp; Thợ.</span></h2>
+            <h2 className="section-title">Bảo vệ file và phân quyền</h2>
           </div>
           <div className="security-item" data-enter="" data-delay="0">
             <div className="security-icon-box" aria-hidden="true">
@@ -421,7 +523,7 @@ export function WorkshopAccess() {
             <div className="panel-body">
               <SegmentedTabs style={{ marginBottom: "14px" }}>
                 <button type="button" className={auth.tab === "register" ? "tab-btn active" : "tab-btn"} data-auth-tab="register" onClick={() => auth.select("register")} aria-pressed={auth.tab === "register"}>Tạo xưởng mới (Miễn phí)</button>
-                <button type="button" className={auth.tab === "login" ? "tab-btn active" : "tab-btn"} data-auth-tab="login" onClick={() => auth.select("login")} aria-pressed={auth.tab === "login"}>Đăng nhập</button>
+                <button type="button" className={auth.tab !== "register" ? "tab-btn active" : "tab-btn"} data-auth-tab="login" onClick={() => auth.select("login")} aria-pressed={auth.tab !== "register"}>Đăng nhập</button>
               </SegmentedTabs>
 
               <form id="form-register" onSubmit={event => submit(event, "register")} style={{ display: auth.tab === "register" ? "block" : "none" }}>
@@ -434,12 +536,22 @@ export function WorkshopAccess() {
                   <input className="input" id="reg-phone" name="phone" required placeholder="09xx xxx xxx" autoComplete="tel" />
                 </div>
                 <div className="field">
-                  <label htmlFor="reg-email">Email chủ xưởng (tùy chọn)</label>
+                  <label htmlFor="reg-email">Email chủ xưởng (tùy chọn — dùng nhận OTP khôi phục)</label>
                   <input className="input" id="reg-email" name="email" type="email" placeholder="Để trống nếu đăng ký bằng Số Zalo" autoComplete="email" />
                 </div>
                 <div className="field">
                   <label htmlFor="reg-password">Mật khẩu (tối thiểu 6 ký tự) *</label>
                   <PasswordField className="input" id="reg-password" name="password" minLength={6} required placeholder="Tối thiểu 6 ký tự" autoComplete="new-password"  />
+                </div>
+                <div className="checklist-item text-xs" style={{ marginBottom: 12 }}>
+                  <input type="checkbox" id="reg-consent" name="privacyConsent" value="1" required />
+                  <span style={{ lineHeight: 1.45 }}>
+                    <label htmlFor="reg-consent" style={{ cursor: 'pointer' }}>Tôi đã đọc và đồng ý với </label>
+                    <a href="/chinh-sach#dieu-khoan" target="_blank" rel="noopener">Điều khoản sử dụng</a>
+                    <label htmlFor="reg-consent" style={{ cursor: 'pointer' }}> và </label>
+                    <a href="/chinh-sach#bao-mat" target="_blank" rel="noopener">Chính sách bảo vệ dữ liệu cá nhân</a>
+                    <label htmlFor="reg-consent" style={{ cursor: 'pointer' }}> của ChốtMẫu.</label>
+                  </span>
                 </div>
                 {auth.tab === "register" && <Challenge key={challengeRound} action="register" />}
                 <button type="submit" className="btn btn-accent btn-block" aria-busy={pending === "register"} id="btn-submit-register" disabled={pending !== null}>{pending === "register" ? "Đang tạo xưởng..." : "Tạo không gian Xưởng riêng"}</button>
@@ -454,10 +566,124 @@ export function WorkshopAccess() {
                   <label htmlFor="login-password">Mật khẩu *</label>
                   <PasswordField className="input" id="login-password" name="password" required placeholder="Nhập mật khẩu" autoComplete="current-password"  />
                 </div>
+                {needsOtp && (
+                  <div className="callout callout-info" style={{ marginBottom: 12 }}>
+                    <div className="field" style={{ marginBottom: 6 }}>
+                      <label htmlFor="login-otp">Mã xác thực OTP 2 lớp (6 số Authenticator hoặc mã khôi phục) *</label>
+                      <input
+                        className="input mono"
+                        id="login-otp"
+                        name="otpCode"
+                        type="text"
+                        required
+                        autoComplete="one-time-code"
+                        placeholder="VD: 123456"
+                      />
+                    </div>
+                    <button type="button" className="btn btn-sm" onClick={() => setNeedsOtp(false)}>Nhập lại tài khoản khác</button>
+                  </div>
+                )}
                 {auth.tab === "login" && <Challenge key={challengeRound} action="login" />}
-                <button type="submit" className="btn btn-primary btn-block" aria-busy={pending === "login"} id="btn-submit-login" disabled={pending !== null}>{pending === "login" ? "Đang đăng nhập..." : "Đăng nhập vào Xưởng"}</button>
-
+                <button type="submit" className="btn btn-primary btn-block" aria-busy={pending === "login"} id="btn-submit-login" disabled={pending !== null}>
+                  {pending === "login" ? "Đang đăng nhập..." : needsOtp ? "Xác nhận OTP & Đăng nhập" : "Đăng nhập vào Xưởng"}
+                </button>
+                <div className="row-between text-xs" style={{ marginTop: 10 }}>
+                  <button type="button" id="btn-open-forgot" className="btn btn-sm" onClick={() => auth.select("forgot")}>
+                    Quên mật khẩu? Đặt lại bằng OTP
+                  </button>
+                </div>
               </form>
+
+              {auth.tab === "forgot" && (
+                <div>
+                  <SegmentedTabs style={{ marginBottom: "12px" }}>
+                    <button type="button" className={forgotMethod === "email" ? "tab-btn active" : "tab-btn"} onClick={() => setForgotMethod("email")} aria-pressed={forgotMethod === "email"}>Email OTP 6 số</button>
+                    <button type="button" className={forgotMethod === "totp" ? "tab-btn active" : "tab-btn"} onClick={() => setForgotMethod("totp")} aria-pressed={forgotMethod === "totp"}>Authenticator 2FA</button>
+                  </SegmentedTabs>
+
+                  {forgotMethod === "email" && !emailOtpEnabled ? (
+                    <div className="callout callout-info text-xs" style={{ marginBottom: 12 }}>
+                      <p style={{ margin: "0 0 8px" }}>
+                        Máy chủ hiện chưa bật gửi OTP qua Email. Bạn có thể đặt lại mật khẩu bằng tab{' '}
+                        <button type="button" className="btn btn-sm" onClick={() => setForgotMethod("totp")}>Authenticator 2FA</button>{' '}
+                        (nếu đã bật bảo mật 2 lớp) hoặc <SupportLink id="forgot-zalo-link">nhắn Zalo hỗ trợ</SupportLink>.
+                      </p>
+                      <button type="button" id="btn-back-login" className="btn btn-sm" onClick={() => auth.select("login")}>← Quay lại đăng nhập</button>
+                    </div>
+                  ) : forgotMethod === "email" && !otpSentHint ? (
+                    <form id="form-forgot-request" onSubmit={submitRequestOtp}>
+                      <div className="field">
+                        <label htmlFor="forgot-req-identifier">Số Zalo / SĐT hoặc Email tài khoản *</label>
+                        <input
+                          className="input"
+                          id="forgot-req-identifier"
+                          name="identifier"
+                          type="text"
+                          required
+                          value={forgotIdentifier}
+                          onChange={(e) => setForgotIdentifier(e.target.value)}
+                          placeholder="09xx xxx xxx hoặc xuong@gmail.com"
+                        />
+                      </div>
+                      <Challenge key={challengeRound} action="otp_request" />
+                      <button type="submit" id="btn-send-reset-otp" className="btn btn-primary btn-block" disabled={pending !== null}>
+                        {pending === "send-otp" ? "Đang gửi mã OTP..." : "Gửi mã OTP 6 số tới Email"}
+                      </button>
+                      <div className="row-between" style={{ marginTop: 10 }}>
+                        <button type="button" id="btn-back-login" className="btn btn-sm" onClick={() => auth.select("login")}>← Quay lại đăng nhập</button>
+                        <button type="button" className="btn btn-sm" onClick={() => setOtpSentHint("Đã có mã OTP? Nhập mã để đặt lại mật khẩu.")}>Đã có mã OTP?</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <form id="form-forgot-otp" onSubmit={submitForgot}>
+                      {otpSentHint && forgotMethod === "email" && (
+                        <div className="callout callout-info text-xs" style={{ marginBottom: 12 }}>
+                          <p style={{ margin: "0 0 6px" }}>{otpSentHint}</p>
+                          <button type="button" className="btn btn-sm" onClick={() => setOtpSentHint("")}>Gửi lại mã khác</button>
+                        </div>
+                      )}
+                      <div className="field">
+                        <label htmlFor="forgot-identifier">Số Zalo / SĐT hoặc Email tài khoản *</label>
+                        <input
+                          className="input"
+                          id="forgot-identifier"
+                          name="identifier"
+                          type="text"
+                          required
+                          value={forgotIdentifier}
+                          onChange={(e) => setForgotIdentifier(e.target.value)}
+                          placeholder="09xx xxx xxx hoặc xuong@gmail.com"
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="forgot-otp-code">
+                          {forgotMethod === "email" ? "Mã OTP 6 số từ Email *" : "Mã Authenticator 6 số hoặc Mã khôi phục 2FA *"}
+                        </label>
+                        <input
+                          className="input mono"
+                          id="forgot-otp-code"
+                          name="code"
+                          type="text"
+                          required
+                          autoComplete="one-time-code"
+                          placeholder={forgotMethod === "email" ? "Nhập 6 chữ số" : "Mã 6 số hoặc mã khôi phục"}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="forgot-new-password">Mật khẩu mới (tối thiểu 6 ký tự) *</label>
+                        <PasswordField className="input" id="forgot-new-password" name="newPassword" minLength={6} required placeholder="Nhập mật khẩu mới" autoComplete="new-password" />
+                      </div>
+                      <Challenge key={challengeRound} action="otp_reset" />
+                      <button type="submit" id="btn-submit-forgot" className="btn btn-primary btn-block" disabled={pending !== null}>
+                        {pending === "forgot" ? "Đang xác nhận..." : "Xác nhận đặt lại mật khẩu"}
+                      </button>
+                      <div style={{ marginTop: 10 }}>
+                        <button type="button" id="btn-back-login" className="btn btn-sm" onClick={() => auth.select("login")}>← Quay lại đăng nhập</button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -491,7 +717,7 @@ export function Pricing() {
   return (
     <section className="section-block" id="bang-gia">
       <div className="section-head" data-enter="" data-delay="0">
-        <h2 className="section-title">Chi phí minh bạch. <span className="muted">Rẻ hơn một lần đền sai một chữ trên tấm bạt.</span></h2>
+        <h2 className="section-title">Bảng giá cho xưởng in</h2>
         <p className="section-sub">Bắt đầu miễn phí không cần thẻ, nâng cấp Gói Pro khi xưởng chạy đơn đều.</p>
         <SegmentedTabs id="landing-price-tabs" style={{ maxWidth: "440px", margin: "16px 0 0" }}>
           <button type="button" className={term === "1m" ? "tab-btn active" : "tab-btn"} data-lp-term="1m" aria-pressed={term === "1m"} onClick={() => setTerm("1m")}>Theo tháng</button>
@@ -539,7 +765,7 @@ export function Pricing() {
 const questions = [
   {
     question: "Khách lớn tuổi chỉ quen dùng Zalo có xem và ký được không?",
-    answer: "Được. Bạn gửi 1 đường link thẳng vào Zalo. Khách bấm mở trên trình duyệt điện thoại, chạm đúng vị trí trên ảnh để ghi chú, tick 3 ô và ký bằng ngón tay mà không cần tạo tài khoản hay cài app.",
+    answer: "Được. Bạn gửi 1 đường link thẳng vào Zalo. Khách bấm mở trên trình duyệt điện thoại, chạm đúng vị trí trên ảnh để ghi chú, tick 4 ô và ký bằng ngón tay mà không cần tạo tài khoản hay cài app.",
   },
   {
     question: "File thiết kế gốc của xưởng có bị lộ hay tải trộm mang đi in chỗ khác không?",
@@ -576,7 +802,7 @@ export function FAQ() {
   return (
     <section className="section-block" id="hoi-dap">
       <div className="section-head" data-enter="" data-delay="0">
-        <h2 className="section-title">Câu hỏi thường gặp. <span className="muted">Từ chủ xưởng in và thi công bảng hiệu.</span></h2>
+        <h2 className="section-title">Câu hỏi thường gặp</h2>
       </div>
       {/* Lucian UX/UI Prompt #424 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#424 */}
       <div className="ux u424" data-u424="" data-enter="" data-delay="45">
@@ -602,26 +828,62 @@ export function FAQ() {
   );
 }
 
-export function Footer() {
-  const auth = useContext(AuthContext)!;
+interface LandingLegalInfo {
+  support_phone?: string;
+  legal_entity_name?: string;
+  legal_tax_id?: string;
+  legal_address?: string;
+  legal_email?: string;
+  legal_representative?: string;
+}
+
+export function Footer({ legalInfo }: { legalInfo: LandingLegalInfo }) {
+  const hasEntity = Boolean(legalInfo.legal_entity_name || legalInfo.legal_tax_id);
+  const supportDigits = String(legalInfo.support_phone || '').replace(/\D/g, '');
+  const supportPhoneDisplay = !supportDigits || supportDigits === '0909123456' ? 'Đang cập nhật' : legalInfo.support_phone;
   return (
     <footer className="site-footer closing">
       <div className="site-footer-inner">
-        <div className="closing-cta-row">
+        <div className="closing-cta-row" id="final-demo">
           <div>
-            <div className="brand-title" style={{ fontSize: "20px" }}>Đưa xưởng của bạn lên ChốtMẫu trong 30 giây</div>
-            <div className="text-muted">Tạo miễn phí tối đa 5 đơn đầu tiên, không cần thẻ ngân hàng.</div>
+            <h2 className="section-title">Trải nghiệm Xưởng Demo</h2>
+            <div className="actions-row">
+              <a href="/p/demo-tra-sua-may">Mộc Miên · Phiếu đang sửa</a>
+              <a href="/p/demo-tem-caphe">Trà sen Hồ Tây · Phiếu đã chốt</a>
+            </div>
           </div>
           <div className="actions-row">
+            <DemoButton id="final-demo-button" />
             <SupportLink className="btn" id="btn-zalo-support-footer">Hỗ trợ Zalo 1-1</SupportLink>
-            <button type="button" className="btn btn-accent" id="btn-footer-create" onClick={() => auth.jump("register")}>Tạo xưởng miễn phí</button>
           </div>
         </div>
-        <div className="row-between">
+        <div className="row-between" style={{ marginBottom: 8 }}>
           <div><strong>ChốtMẫu</strong> — Nền tảng Phiếu Duyệt Mẫu &amp; Lệnh Sản Xuất dành cho xưởng in Việt Nam.</div>
-          <div className="actions-row">
+          <div className="actions-row" style={{ fontSize: 13 }}>
+            <a href="/chinh-sach#dieu-khoan">Điều khoản sử dụng</a>
+            <a href="/chinh-sach#bao-mat">Bảo vệ dữ liệu cá nhân</a>
+            <a href="/chinh-sach#thanh-toan">Thanh toán &amp; Hoàn tiền</a>
+            <a href="/chinh-sach#chu-ky">Quy định chữ ký mẫu</a>
             <a href="#auth-card">Tạo xưởng</a>
           </div>
+        </div>
+        <div className="text-xs text-muted" style={{ lineHeight: 1.55 }}>
+          {hasEntity ? (
+            <>
+              Đơn vị vận hành: <strong>{legalInfo.legal_entity_name || 'ChốtMẫu'}</strong>
+              {legalInfo.legal_tax_id && <> • MST/ĐKKD: <span className="mono">{legalInfo.legal_tax_id}</span></>}
+              {legalInfo.legal_representative && <> • Đại diện: {legalInfo.legal_representative}</>}
+              {legalInfo.legal_address && <> • Trụ sở: {legalInfo.legal_address}</>}
+              {legalInfo.legal_email && <> • Email: {legalInfo.legal_email}</>}
+              {legalInfo.support_phone && <> • Hotline/Zalo: <span className="mono">{legalInfo.support_phone}</span></>}
+            </>
+          ) : (
+            <>
+              Hỗ trợ kỹ thuật &amp; tiếp nhận dữ liệu cá nhân qua Zalo/Hotline:{' '}
+              <span className="mono">{supportPhoneDisplay}</span> •{' '}
+              <a href="/chinh-sach">Xem thông tin pháp lý &amp; bảo mật</a>
+            </>
+          )}
         </div>
       </div>
     </footer>
@@ -632,11 +894,14 @@ export function Landing() {
   const studioVisible = studio.useWorkspaceVisible();
   studio.useLandingStage();
   const [supportUrl, setSupportUrl] = useState('');
+  const [legalInfo, setLegalInfo] = useState<LandingLegalInfo>({});
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch<{billing?: {support_phone?: string}; support_phone?: string}>('/api/billing/info', {signal: controller.signal}).then(info => {
-      const digits = String(info?.billing?.support_phone || info?.support_phone || '').replace(/\D/g, '');
-      if (digits) setSupportUrl('https://zalo.me/' + digits);
+    apiFetch<{billing?: LandingLegalInfo; support_phone?: string}>('/api/billing/info', {signal: controller.signal}).then(info => {
+      const billing = info?.billing || {};
+      setLegalInfo({ ...billing, support_phone: billing.support_phone || info?.support_phone });
+      const digits = String(billing.support_phone || info?.support_phone || '').replace(/\D/g, '');
+      if (digits && digits !== '0909123456') setSupportUrl('https://zalo.me/' + digits);
     }).catch(() => {});
     return () => controller.abort();
   }, []);
@@ -660,18 +925,11 @@ export function Landing() {
           <WorkshopAccess />
           <Pricing />
           <FAQ />
-          <section id="demo" className="section-block">
-            <h2 className="section-title">Dùng thử ChốtMẫu</h2>
-            <HeroProof />
-            <div className="actions-row">
-              <MagneticDemo><DemoButton hero /></MagneticDemo>
-              <a className="btn" href="/p/demo-tra-sua-may">Mộc Miên · Phiếu đang sửa</a>
-              <a className="btn" href="/p/demo-tem-caphe">Trà sen Hồ Tây · Phiếu đã chốt</a>
-            </div>
-          </section>
+
         </div>
       </main>
-      <Footer />
+      <Footer legalInfo={legalInfo} />
+      <StickyDemo />
     </div>
     </AuthContext.Provider></SupportContext.Provider>
   );

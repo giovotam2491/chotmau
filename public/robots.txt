@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /$
+Allow: /chinh-sach
+Allow: /dieu-khoan
+Allow: /bao-mat
+Disallow: /admin
+Disallow: /p/
+Disallow: /api/
+Disallow: /uploads/

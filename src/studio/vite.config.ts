@@ -14,6 +14,7 @@ export default defineConfig({
         review: 'src/ui/review.tsx',
         theme: 'src/ui/theme-init.ts',
         admin: 'src/ui/admin.tsx',
+        legal: 'src/ui/legal.tsx',
         'studio-orders': 'src/studio/orders.tsx',
       },
       external: id => id.startsWith('/dist/'),

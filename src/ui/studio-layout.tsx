@@ -1,4 +1,4 @@
-import { formatDateTime, formatVnd, VIETQR_BANKS } from './common.ts';
+import { copyText, formatDateTime, formatVnd, showToast, VIETQR_BANKS } from './common.ts';
 import { UploadDropzone } from './upload-dropzone.tsx';
 import { DialogBackdrop, PasswordField, useActiveDialog } from '../studio/dialogs.tsx';
 import { ThemeToggle, SegmentedTabs, SwitchRow, animateDelete } from './interactions.tsx';
@@ -99,7 +99,7 @@ export function StudioWorkspace() {
 
 export function ProjectForm() {
   const { existing, workspace, owner, finance } = studio.getDialogData();
-  const locked = Boolean(existing && !owner);
+  const locked = !owner;
   const [total,setTotal] = useState(String(existing?.total_amount || 0));
   const [deposit,setDeposit] = useState(String(existing?.deposit_amount || 0));
   const [title,setTitle] = useState(String(existing?.title || ''));
@@ -306,7 +306,82 @@ export function CancelProject() {
 }
 
 export function WorkshopSettings() {
+  useSyncExternalStore(studio.subscribeSummary, studio.getSummary);
   const { workspace, owner, role } = studio.getDialogData();
+  const member = workspace?.current_member;
+  const [totpDraft, setTotpDraft] = useState<{ setupToken: string; secret: string; otpauthUrl: string } | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [busyOtp, setBusyOtp] = useState(false);
+
+  async function saveRecoveryEmail(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const fields = new FormData(form);
+    setBusyOtp(true);
+    try {
+      await studio.updateRecoveryEmail(String(fields.get('rec-email') || ''), String(fields.get('rec-email-pass') || ''));
+      form.reset();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không cập nhật được email.', 'error');
+    } finally {
+      setBusyOtp(false);
+    }
+  }
+
+  async function startTotpSetup() {
+    setBusyOtp(true);
+    try {
+      const res = await studio.beginTotpSetup();
+      setRecoveryCodes(null);
+      setTotpDraft(res);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không khởi tạo được OTP 2 lớp.', 'error');
+    } finally {
+      setBusyOtp(false);
+    }
+  }
+
+  async function submitEnableTotp(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!totpDraft) return;
+    const form = e.currentTarget;
+    const fields = new FormData(form);
+    setBusyOtp(true);
+    try {
+      const res = await studio.enableTotp({
+        setupToken: totpDraft.setupToken,
+        code: String(fields.get('totp-enable-code') || ''),
+        currentPassword: String(fields.get('totp-enable-pass') || ''),
+      });
+      setTotpDraft(null);
+      setRecoveryCodes(res.recoveryCodes);
+      form.reset();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Mã OTP chưa đúng.', 'error');
+    } finally {
+      setBusyOtp(false);
+    }
+  }
+
+  async function submitDisableTotp(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const fields = new FormData(form);
+    setBusyOtp(true);
+    try {
+      await studio.disableTotp({
+        currentPassword: String(fields.get('totp-disable-pass') || ''),
+        code: String(fields.get('totp-disable-code') || ''),
+      });
+      setRecoveryCodes(null);
+      form.reset();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không tắt được OTP 2 lớp.', 'error');
+    } finally {
+      setBusyOtp(false);
+    }
+  }
+
   return (
     <DialogBackdrop id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div className="modal modal-lg">
@@ -355,7 +430,6 @@ export function WorkshopSettings() {
               </div>
             </form>
 
-            {/* Quản lý nhân viên trong xưởng (Owner only) */}
             <div id="members-section" style={{ marginTop: "16px", paddingTop: "14px", borderTop: "1px solid var(--cm-line)" }}>
               <div className="kicker-label" style={{ marginBottom: "8px" }}>Tài khoản thợ / nhân viên / kế toán trong xưởng</div>
               <div id="members-list" className="log-list" style={{ marginBottom: "10px" }}><studio.MemberRows /></div>
@@ -408,6 +482,91 @@ export function WorkshopSettings() {
               </div>
               <button type="submit" className="btn btn-sm">Đổi mật khẩu (Không văng máy thợ khác)</button>
             </form>
+
+            <form id="form-recovery-email" onSubmit={saveRecoveryEmail} className="callout callout-info" style={{ marginBottom: "14px" }}>
+              <div className="text-xs" style={{ fontWeight: "700", marginBottom: "6px" }}>
+                Email nhận mã OTP khôi phục mật khẩu:{' '}
+                <span className="mono">{member?.has_deliverable_email ? member.email : 'Chưa gắn email thật'}</span>
+              </div>
+              <div className="form-grid-2" style={{ alignItems: "end" }}>
+                <div className="field" style={{ marginBottom: "0" }}>
+                  <label htmlFor="rec-email">Email mới</label>
+                  <input className="input" id="rec-email" name="rec-email" type="email" required placeholder="xuong@gmail.com" />
+                </div>
+                <div className="field" style={{ marginBottom: "0" }}>
+                  <label htmlFor="rec-email-pass">Mật khẩu hiện tại</label>
+                  <PasswordField className="input" id="rec-email-pass" name="rec-email-pass" required placeholder="Xác nhận mật khẩu" />
+                </div>
+              </div>
+              <div style={{ marginTop: "8px" }}>
+                <button type="submit" id="btn-save-recovery-email" className="btn btn-sm" disabled={busyOtp}>Lưu Email nhận OTP</button>
+              </div>
+            </form>
+
+            <div id="totp-security-panel" className="callout callout-info" style={{ marginBottom: "14px" }}>
+              <div className="row-between" style={{ marginBottom: "8px", gap: "8px", flexWrap: "wrap" }}>
+                <strong className="text-xs">Xác thực 2 lớp OTP (Google Authenticator / Authy — 0đ)</strong>
+                <span className={member?.totp_enabled ? "badge badge-approved" : "badge badge-locked"}>
+                  {member?.totp_enabled ? `Đang bật · Còn ${member.recovery_remaining ?? 0} mã khôi phục` : 'Chưa bật'}
+                </span>
+              </div>
+
+              {recoveryCodes && (
+                <div id="totp-recovery-codes-box" className="callout callout-warn text-xs" style={{ marginBottom: "10px" }}>
+                  <div style={{ fontWeight: "700", marginBottom: "6px" }}>Lưu 6 mã khôi phục dự phòng (mỗi mã dùng 1 lần khi mất điện thoại):</div>
+                  <div className="mono" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "4px", marginBottom: "8px" }}>
+                    {recoveryCodes.map((code) => <code key={code}>{code}</code>)}
+                  </div>
+                  <button type="button" className="btn btn-sm" onClick={() => copyText(recoveryCodes.join('\n'), 'Đã chép 6 mã khôi phục!')}>Chép tất cả 6 mã</button>
+                </div>
+              )}
+
+              {!member?.totp_enabled ? (
+                !totpDraft ? (
+                  <button type="button" id="btn-setup-totp" className="btn btn-sm btn-primary" disabled={busyOtp} onClick={startTotpSetup}>
+                    Thiết lập OTP 2 lớp (Authenticator)
+                  </button>
+                ) : (
+                  <form id="totp-setup-box" onSubmit={submitEnableTotp}>
+                    <p className="text-xs" style={{ margin: "0 0 6px" }}>
+                      Mở ứng dụng <strong>Google Authenticator / Authy</strong> → chọn nhập khóa thủ công và dán khóa bí mật:
+                    </p>
+                    <div className="actions-row" style={{ marginBottom: "10px", alignItems: "center" }}>
+                      <code id="totp-secret-code" className="text-xs mono break-all">{totpDraft.secret}</code>
+                      <button type="button" className="btn btn-sm" onClick={() => copyText(totpDraft.secret, 'Đã chép khóa OTP 2 lớp!')}>Chép khóa</button>
+                    </div>
+                    <div className="form-grid-2">
+                      <div className="field">
+                        <label htmlFor="totp-enable-pass">Mật khẩu hiện tại *</label>
+                        <PasswordField className="input" id="totp-enable-pass" name="totp-enable-pass" required />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="totp-enable-code">Mã OTP 6 số vừa hiện trên app *</label>
+                        <input className="input mono" id="totp-enable-code" name="totp-enable-code" required placeholder="VD: 123456" autoComplete="one-time-code" />
+                      </div>
+                    </div>
+                    <div className="actions-row">
+                      <button type="submit" id="btn-enable-totp" className="btn btn-sm btn-primary" disabled={busyOtp}>Kích hoạt 2FA</button>
+                      <button type="button" className="btn btn-sm" onClick={() => setTotpDraft(null)}>Hủy</button>
+                    </div>
+                  </form>
+                )
+              ) : (
+                <form id="form-disable-totp" onSubmit={submitDisableTotp}>
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label htmlFor="totp-disable-pass">Mật khẩu hiện tại *</label>
+                      <PasswordField className="input" id="totp-disable-pass" name="totp-disable-pass" required />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="totp-disable-code">Mã OTP 6 số hoặc mã khôi phục *</label>
+                      <input className="input mono" id="totp-disable-code" name="totp-disable-code" required placeholder="Nhập mã xác thực" autoComplete="one-time-code" />
+                    </div>
+                  </div>
+                  <button type="submit" id="btn-disable-totp" className="btn btn-sm" disabled={busyOtp}>Tắt OTP 2 lớp</button>
+                </form>
+              )}
+            </div>
 
             <form id="form-delete-account" hidden={!owner} onSubmit={studio.deleteAccount} className="callout callout-danger">
               <div className="text-xs text-danger" style={{ fontWeight: "700", marginBottom: "6px" }}>Xóa vĩnh viễn tài khoản xưởng &amp; toàn bộ file thiết kế</div>

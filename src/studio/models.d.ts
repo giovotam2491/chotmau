@@ -37,6 +37,9 @@ export interface Member {
   name: string;
   email: string;
   is_active: boolean;
+  totp_enabled?: boolean;
+  recovery_remaining?: number;
+  has_deliverable_email?: boolean;
 }
 
 export interface StudioWorkspace extends Workspace {

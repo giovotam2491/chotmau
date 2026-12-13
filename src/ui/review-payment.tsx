@@ -84,6 +84,13 @@ export function Certificate({ project }: {project: ReviewProject}) {
           Copy xác nhận gửi Zalo
         </button>
       </div>
+      <div className="text-xs text-muted" style={{ marginTop: 8 }}>
+        Thông điệp dữ liệu xác nhận nghiệm thu mẫu theo thỏa thuận giữa Xưởng và Khách hàng (
+        <a href="/chinh-sach#chu-ky" target="_blank" rel="noopener">
+          Xem quy định
+        </a>
+        ).
+      </div>
     </div>
   );
 }

@@ -21,39 +21,6 @@ export function MagneticButton(props: React.ComponentProps<'button'>) {
   return <button {...props} onPointerMove={move} onPointerCancel={reset} onPointerDown={reset} onPointerLeave={reset} />;
 }
 
-export function MagneticDemo({ children }: React.PropsWithChildren) {
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const wrapper = useRef<HTMLDivElement>(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  function move(event: React.PointerEvent<HTMLDivElement>) {
-    const button = wrapper.current?.querySelector('button');
-    if (!button || !wrapper.current) return;
-    const offset = pointerOffset(event, button);
-    if (!offset) return;
-    const [x, y] = offset;
-    const strength = Math.max(0, 1 - Math.hypot(x, y) / 220);
-    translate(wrapper.current, x * .1 * strength, y * .18 * strength);
-    translate(button.querySelector('.u002-txt'), x * .04 * strength, y * .07 * strength);
-    translate(button.querySelector('.u002-orb'), x * .08 * strength, y * .12 * strength);
-  }
-  function reset() {
-    if (!wrapper.current) return;
-    for (const el of [wrapper.current, ...wrapper.current.querySelectorAll<HTMLElement>('.u002-txt,.u002-orb')]) el.style.translate = '';
-  }
-  function pulse(event: React.MouseEvent<HTMLDivElement>) {
-    if (!(event.target instanceof Element) || !event.target.closest('button')) return;
-    const root = event.currentTarget;
-    clearTimeout(timer.current);
-    root.dataset.state = 'idle';
-    void root.offsetWidth;
-    root.dataset.state = 'go';
-    timer.current = setTimeout(() => { root.dataset.state = 'idle'; }, reducedMotion() ? 600 : 1400);
-  }
-  return <div className="u002" data-state="idle" onPointerMove={move} onPointerLeave={reset} onPointerCancel={reset} onClick={pulse}>
-    <span className="u002-glow" aria-hidden="true" /><div className="u002-mag" ref={wrapper}>{children}</div>
-  </div>;
-}
-
 const lines = ['Khóa bản vẽ trước khi cắt máy,', 'thu cọc ngay khi khách ký chốt'];
 export function HeroTitle() {
   let index = 0;

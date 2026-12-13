@@ -28,7 +28,7 @@
   .u433-row.is-press .u433-in:checked + .u433-sw::after { transform:translateX(18px); }
   .tabs.u416-ready > .u416-th { transition: transform var(--motion-settle) var(--motion-spring), width var(--motion-feedback) var(--motion-out), height var(--motion-feedback); }
   #detail-more-menu {
-    display:flex; transform-origin:top right; opacity:0; visibility:hidden; pointer-events:none;
+    display:flex; transform-origin:var(--dropdown-origin, top right); opacity:0; visibility:hidden; pointer-events:none;
     transform:translateY(-4px) scale(.965);
     transition:transform var(--motion-feedback) var(--motion-out), opacity var(--motion-feedback), visibility 0s var(--motion-feedback);
   }

@@ -10,7 +10,7 @@ import {
   showToast,
   statusMeta,
 } from './common.ts';
-import { icon, renderEmpty, renderSpecTable, renderPrintNotes } from './proof.tsx';
+import { icon, renderEmpty, renderSpecTable, renderPrintNotes, resolveComparisonPair, VersionCompareBox } from './proof.tsx';
 import { ReviewPreview } from './review-preview.tsx';
 import { Artwork } from './review-artwork.tsx';
 import { Certificate, Deposit } from './review-payment.tsx';
@@ -194,22 +194,24 @@ function PinCard({ pin, highlight, pageLabel, onSelect }: {pin: ReviewPin; highl
   );
 }
 
-function Steps({ project }: {project: ReviewProject}) {
+function Steps({ project, allPagesVisited }: {project: ReviewProject; allPagesVisited: boolean}) {
   if (project.status === 'cancelled') return null;
+  const isApproved = ['approved', 'completed'].includes(project.status);
   const confirmed = project.deposit_status === 'confirmed';
+  const step1Done = isApproved || allPagesVisited;
   return (
     <div className="stepper no-print" aria-label="Các bước duyệt mẫu">
-      <span className="step-node done">
+      <span className={'step-node ' + (step1Done ? 'done' : 'current')}>
         <span className="step-node-dot">1</span>Xem mẫu
       </span>
-      <span className="step-line done" />
-      <span className="step-node done">
+      <span className={'step-line ' + (step1Done ? 'done' : '')} />
+      <span className={'step-node ' + (isApproved ? 'done' : allPagesVisited ? 'current' : '')}>
         <span className="step-node-dot">2</span>Ký chốt
       </span>
       {project.deposit_amount > 0 && (
         <>
           <span className={'step-line ' + (confirmed ? 'done' : '')} />
-          <span className={'step-node ' + (confirmed ? 'done' : 'current')}>
+          <span className={'step-node ' + (confirmed ? 'done' : isApproved ? 'current' : '')}>
             <span className="step-node-dot">3</span>Đặt cọc VietQR
           </span>
         </>
@@ -233,6 +235,9 @@ function Ticket({ project, setProject }: {project: ReviewProject; setProject: (p
   const [placing, setPlacing] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [showPins, setPins] = useState(true);
+  const [comparing, setComparing] = useState(false);
+  const comparePair = resolveComparisonPair(versions, version);
+  const pageIndex = Math.max(0, pages.findIndex((p) => p.id === page?.id));
   const activeVisited = new Set(visited);
   if (page?.id) activeVisited.add(page.id);
   const next = pages.find((p) => !activeVisited.has(p.id));
@@ -311,7 +316,7 @@ function Ticket({ project, setProject }: {project: ReviewProject; setProject: (p
     .join(' • ');
   return (
     <>
-      {closed && <Steps project={project} />}
+      {project.status !== 'cancelled' && <Steps project={project} allPagesVisited={!next} />}
       <Certificate project={project} />
       <Deposit project={project} />
       <div className="panel no-print" style={{ marginBottom: 14 }}>
@@ -351,7 +356,22 @@ function Ticket({ project, setProject }: {project: ReviewProject; setProject: (p
             ))}{' '}
             <span className="text-xs text-muted">{pages.length} mặt</span>
           </div>
-          <div className="text-xs text-muted">{version?.note && 'Ghi chú xưởng: ' + version.note}</div>
+          <div className="actions-row" style={{ gap: 8 }}>
+            {version?.note && <span className="text-xs text-muted">{'Ghi chú xưởng: ' + version.note}</span>}
+            {comparePair && (
+              <button
+                type="button"
+                className={'btn btn-sm' + (comparing ? ' btn-primary' : '')}
+                id="btn-toggle-compare"
+                aria-pressed={comparing}
+                onClick={() => setComparing(!comparing)}
+              >
+                {comparing
+                  ? 'Đóng so sánh'
+                  : `So sánh V${comparePair.older.version_number} ↔ V${comparePair.newer.version_number}`}
+              </button>
+            )}
+          </div>
         </div>
       </div>
       <div className="review-layout no-print">
@@ -381,6 +401,15 @@ function Ticket({ project, setProject }: {project: ReviewProject; setProject: (p
                 </div>
               )
             }
+            {comparing && comparePair && (
+              <VersionCompareBox
+                older={comparePair.older}
+                newer={comparePair.newer}
+                pageIndex={pageIndex}
+                watermarkText={watermark}
+                onClose={() => setComparing(false)}
+              />
+            )}
             <div id="review-artwork-stage">
               {page && version && <div id="proof-context" className="proof-context">
                 <div className="proof-context-info">
@@ -579,6 +608,8 @@ export function ReviewPage() {
         <a href="/#auth-card">
           <strong>Dùng thử ChốtMẫu miễn phí</strong>
         </a>
+        {' • '}
+        <a href="/chinh-sach">Chính sách &amp; Bảo mật dữ liệu</a>
       </footer>
     </>
   );

@@ -330,3 +330,95 @@ export function renderPrintNotes(
     </div>
   );
 }
+
+export function resolveComparisonPair(versions: DesignVersion[], current?: DesignVersion | null) {
+  if (!current || versions.length < 2) return null;
+  const idx = versions.findIndex((v) => v.id === current.id);
+  if (idx === -1) return null;
+  const older = idx > 0 ? versions[idx - 1] : versions[0];
+  const newer = idx > 0 ? current : versions[versions.length - 1];
+  if (!older || !newer || older.id === newer.id) return null;
+  return { older, newer };
+}
+
+export function VersionCompareBox({
+  older,
+  newer,
+  pageIndex = 0,
+  watermarkText = '',
+  onClose,
+}: {
+  older: DesignVersion;
+  newer: DesignVersion;
+  pageIndex?: number;
+  watermarkText?: string;
+  onClose: () => void;
+}) {
+  const safeIdx = Math.max(0, pageIndex);
+  const olderPages = older.pages?.length ? older.pages : [{ label: 'Trang 1', image_path: older.image_path }];
+  const newerPages = newer.pages?.length ? newer.pages : [{ label: 'Trang 1', image_path: newer.image_path }];
+  const olderPage = olderPages[Math.min(safeIdx, olderPages.length - 1)] || olderPages[0];
+  const newerPage = newerPages[Math.min(safeIdx, newerPages.length - 1)] || newerPages[0];
+  const blockContext = watermarkText ? (e: React.MouseEvent) => e.preventDefault() : undefined;
+
+  return (
+    <div className="version-compare-box no-print" id="version-compare-box">
+      <div className="version-compare-head">
+        <span>
+          Đối chiếu trước / sau: <strong>Bản V{older.version_number}</strong> ↔{' '}
+          <strong>Bản V{newer.version_number}</strong>
+          {newerPage?.label ? ` · ${newerPage.label}` : ''}
+        </span>
+        <button type="button" className="btn btn-sm version-compare-close" onClick={onClose} aria-label="Đóng khung so sánh">
+          ✕ Đóng
+        </button>
+      </div>
+      <div className="version-compare-grid">
+        <div className="version-compare-col">
+          <div className="version-compare-label">
+            <span>
+              Bản {older.version_number} · {olderPage?.label || 'Mặt 1'}
+            </span>
+            <span className="badge badge-locked">{older.is_locked ? 'Đã khóa' : 'Bản cũ'}</span>
+          </div>
+          <div className="version-compare-frame" onContextMenu={blockContext}>
+            <img
+              src={olderPage.image_path}
+              alt={`Bản ${older.version_number} - ${olderPage?.label || 'Mặt 1'}`}
+              draggable={false}
+            />
+            {watermarkText && (
+              <div className="watermark-overlay">
+                {Array.from({ length: 9 }, (_, i) => (
+                  <span key={i}>{watermarkText}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="version-compare-col">
+          <div className="version-compare-label">
+            <span>
+              Bản {newer.version_number} · {newerPage?.label || 'Mặt 1'}
+            </span>
+            <span className="badge badge-approved">Bản cập nhật</span>
+          </div>
+          <div className="version-compare-frame" onContextMenu={blockContext}>
+            <img
+              src={newerPage.image_path}
+              alt={`Bản ${newer.version_number} - ${newerPage?.label || 'Mặt 1'}`}
+              draggable={false}
+            />
+            {watermarkText && (
+              <div className="watermark-overlay">
+                {Array.from({ length: 9 }, (_, i) => (
+                  <span key={i}>{watermarkText}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

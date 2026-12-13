@@ -39,31 +39,22 @@ export function HeroProof() {
     setStampCount(n => n+1);
     setNote(approved ? 1 : 4);
   }
-  function resetTilt() {
-    boardRef.current?.style.setProperty('--rx', '0deg');
-    boardRef.current?.style.setProperty('--ry', '0deg');
-  }
   function resetLight() {
-    resetTilt();
     boardRef.current?.style.setProperty('--light-opacity','0');
   }
-  function tilt(event: React.PointerEvent<HTMLDivElement>) {
+  function updateLight(event: React.PointerEvent<HTMLDivElement>) {
     if (!window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches) return resetLight();
-    if (event.target instanceof Element && event.target.closest('.pin-marker')) return resetTilt();
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
     const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
     const style = event.currentTarget.style;
-    style.setProperty('--rx', (0.5-y)*5+'deg');
-    style.setProperty('--ry', (x-0.5)*5+'deg');
     style.setProperty('--mx', x*100+'%');
     style.setProperty('--my', y*100+'%');
     style.setProperty('--light-opacity','1');
   }
   function select(event: React.MouseEvent, index: number) {
     event.stopPropagation();
-    resetTilt();
     setHighlight(index);
     setNote(index);
   }
@@ -107,7 +98,7 @@ export function HeroProof() {
               </div>
 
               <div id="hero-proof-stage">
-                <div ref={boardRef} className={`hero-proof-board${pins ? "" : " pins-hidden"}`} id="hero-proof-board" onClick={drop} onPointerMove={tilt} onPointerDown={resetTilt} onPointerLeave={resetLight}>
+                <div ref={boardRef} className={`hero-proof-board${pins ? "" : " pins-hidden"}`} id="hero-proof-board" onClick={drop} onPointerMove={updateLight} onPointerLeave={resetLight}>
                   <canvas className="hero-prepress-canvas" id="hero-prepress-canvas" aria-hidden="true" tabIndex={-1}></canvas>
                   <span className="crop-mark crop-tl" aria-hidden="true"></span>
                   <span className="crop-mark crop-tr" aria-hidden="true"></span>
@@ -118,7 +109,7 @@ export function HeroProof() {
                     <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
                     <span>MẪU DUYỆT</span><span>MẪU DUYỆT</span><span>MẪU DUYỆT</span>
                   </div>
-                  <img className="hero-sign-face" id="hero-sign-face" src="/artwork/moc-mien-v2.svg" width="1500" height="600" loading="lazy" alt="Bảng hiệu Tiệm hoa Mộc Miên nền kem, chữ xanh lá và hoa mộc miên đỏ" draggable="false" />
+                  <img className="hero-sign-face" id="hero-sign-face" src="/artwork/moc-mien-v2.svg" width="1500" height="600" fetchPriority="high" alt="Bảng hiệu Tiệm hoa Mộc Miên nền kem, chữ xanh lá và hoa mộc miên đỏ" draggable="false" />
                   <button type="button" className={`pin-marker draft${highlight === 1 ? " highlighted" : ""}`} onClick={e => select(e,1)} data-hero-pin="1" style={{ "--pin-x": "84%", "--pin-y": "28%" } as React.CSSProperties} aria-label="Xem ghim #1">1</button>
                   <button type="button" className={`pin-marker studio${highlight === 2 ? " highlighted" : ""}`} onClick={e => select(e,2)} data-hero-pin="2" style={{ "--pin-x": "18%", "--pin-y": "74%" } as React.CSSProperties} aria-label="Xem ghim #2">2</button>
                   {point && <button key={point.seq} type="button" className={`pin-marker draft${highlight === 3 ? " highlighted" : ""}`} aria-label="Ghim thử #3 của bạn" style={{left: point.x+"%", top: point.y+"%"}} onClick={e => select(e,3)}>3</button>}

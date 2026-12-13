@@ -116,9 +116,9 @@ export function useReviewForms({
     event.preventDefault();
     const form = event.currentTarget;
     const fields = new FormData(form);
-    if (fields.getAll('prepress').length !== 3) {
+    if (fields.getAll('prepress').length !== 4) {
       setError('checklist');
-      showToast('Vui lòng đánh dấu đủ 3 mục kiểm tra', 'error');
+      showToast('Vui lòng đánh dấu đủ 4 mục kiểm tra & đồng ý dữ liệu', 'error');
       return;
     }
     const approverName = String(fields.get('approverName') || '').trim();

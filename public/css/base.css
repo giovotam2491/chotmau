@@ -1,6 +1,3 @@
-/* ==========================================================================
-   ChốtMẫu v15 — Base Primitives, Controls, Prepress Stage, Modals & A4 Print
-   ========================================================================== */
 
 *, *::before, *::after {
   box-sizing: border-box;
@@ -29,6 +26,14 @@ body.modal-open {
 
 h1, h2, h3, h4, .brand-title, .panel-title {
   font-family: var(--cm-font-display);
+}
+
+h1, h2, h3, h4, .hero-title, .section-title, .bento-title {
+  text-wrap: balance;
+}
+
+p, .compare-list li, .pricing-features li {
+  text-wrap: pretty;
 }
 
 code, .mono, .cert-code, .stat-value {
@@ -83,7 +88,6 @@ button, input, select, textarea {
   vertical-align: middle;
 }
 
-/* --- Hairline 2px CMYK Prepress Bar --- */
 .cmyk-bar {
   height: 2px;
   width: 100%;
@@ -95,7 +99,6 @@ button, input, select, textarea {
 .cmyk-bar > i:nth-child(3) { background: var(--cm-yellow); }
 .cmyk-bar > i:nth-child(4) { background: var(--cm-ink); }
 
-/* --- Layout & Typography Utilities --- */
 .container {
   max-width: 1200px;
   margin: 0 auto;
@@ -143,7 +146,6 @@ button, input, select, textarea {
   margin-bottom: 6px;
 }
 
-/* --- Sticky Glass Topbar --- */
 .topbar {
   position: relative;
   z-index: var(--z-sticky);
@@ -209,7 +211,6 @@ button, input, select, textarea {
   max-width: 195px;
 }
 
-/* --- Buttons (Linear / Stripe Crisp Controls) --- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -329,7 +330,6 @@ button, input, select, textarea {
   background: var(--cm-accent-soft);
 }
 
-/* --- Hairline Panels --- */
 .panel {
   background: var(--cm-surface);
   border: 1px solid var(--cm-line);
@@ -372,7 +372,6 @@ button, input, select, textarea {
   padding: 16px;
 }
 
-/* --- Segmented Tabs Base (Enhanced by Lucian #416) --- */
 .tabs {
   position: relative;
   display: inline-flex;
@@ -414,7 +413,6 @@ button, input, select, textarea {
   box-shadow: none;
 }
 
-/* --- Badges & Print Ink Stamp --- */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -494,7 +492,6 @@ button, input, select, textarea {
   animation: inkStampSlam 200ms var(--cm-ease) forwards;
 }
 
-/* --- Callouts --- */
 .callout {
   padding: 11px 14px;
   border-radius: var(--cm-radius-md);
@@ -504,7 +501,6 @@ button, input, select, textarea {
   margin-bottom: 12px;
 }
 
-/* --- Forms & Controls --- */
 .form-grid-2 {
   display: grid;
   grid-template-columns: 1fr;
@@ -616,7 +612,6 @@ button, input, select, textarea {
   flex-shrink: 0;
 }
 
-/* --- Modals + Mobile Bottom Sheet (<= 640px) --- */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -693,7 +688,6 @@ button, input, select, textarea {
   }
 }
 
-/* --- Prepress Artwork Stage (Always Dark #0F172A for Artwork Clarity) --- */
 .crop-frame {
   position: relative;
   padding: 10px;
@@ -743,7 +737,6 @@ button, input, select, textarea {
   margin: 0 auto;
 }
 
-/* --- High-Contrast Fixed-Hex Pin Markers on Dark Stage --- */
 .pin-marker {
   position: absolute;
   left: var(--pin-x, 50%);
@@ -876,7 +869,6 @@ button, input, select, textarea {
   text-align: center;
 }
 
-/* --- Artwork Tools & Floating Zoom Bar --- */
 .artwork-tools-row {
   display: flex;
   flex-wrap: wrap;
@@ -952,7 +944,6 @@ button, input, select, textarea {
   flex-wrap: wrap;
 }
 
-/* --- Version Bar, Multi-Page Tabs, Stepper, Summary & Specs --- */
 .version-bar {
   display: flex;
   align-items: center;
@@ -1084,6 +1075,8 @@ button, input, select, textarea {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .summary-strip-item > span {
   color: var(--cm-ink-2);
@@ -1114,7 +1107,6 @@ button, input, select, textarea {
   font-size: var(--cm-text-xs);
 }
 
-/* --- Annotations, Replies & Logs --- */
 .ann-list {
   display: flex;
   flex-direction: column;
@@ -1240,7 +1232,6 @@ button, input, select, textarea {
   border-radius: var(--cm-radius-sm);
 }
 
-/* --- Certificate, Signature & QR --- */
 .cert-box {
   border: 1px solid var(--color-success-border);
   border-left: 3px solid var(--cm-mint);
@@ -1319,7 +1310,6 @@ button, input, select, textarea {
   margin-bottom: 8px;
 }
 
-/* --- Toast Fallback Container --- */
 #toast-container,
 .toast-container {
   position: fixed;
@@ -1338,6 +1328,88 @@ button, input, select, textarea {
   padding: 20px 16px 36px;
   font-size: var(--cm-text-sm);
   color: var(--cm-ink-2);
+}
+
+.version-compare-box {
+  background: var(--cm-stage-bg);
+  border: 1px solid var(--cm-line-2);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  color: #E2E8F0;
+}
+.version-compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: var(--cm-text-xs);
+  color: #CBD5E1;
+}
+.version-compare-close {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #F8FAFC;
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .version-compare-close:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: #FFFFFF;
+  }
+}
+.version-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.version-compare-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.version-compare-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #F8FAFC;
+}
+.version-compare-frame {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 8px;
+}
+.version-compare-frame img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 4px;
+}
+@media (min-width: 720px) {
+  .version-compare-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (pointer: coarse) {
+  .tab-btn {
+    min-height: 40px;
+    padding-inline: 14px;
+  }
+  .btn-inline-link {
+    min-height: 44px;
+    padding: 6px 10px;
+  }
 }
 
 .hide-mobile { display: none; }
@@ -1365,7 +1437,6 @@ button, input, select, textarea {
   .btn { white-space: nowrap; }
 }
 
-/* --- Print Stylesheet: Crisp Light-Mode A4 Production Order --- */
 .print-only { display: none; }
 .print-work-order { font-size: 12px; color: #0f172a; }
 .print-header {
