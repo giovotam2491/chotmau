@@ -10,13 +10,12 @@ import type http from 'node:http';
 import type { Database } from './postgres/database.js';
 import type { ChotMauStore } from './store.js';
 import { createAdminAuth } from './admin-auth.js';
-import { buildCookie } from './auth.js';
+import { buildCookie, createRateLimiter } from './auth.js';
 import { runBackupSnapshot } from './backup.js';
 
 interface Dependencies {
   db: Database;
   store: ChotMauStore;
-  authLimiter: (key: string) => boolean;
   dataDir: string;
   resolvedAdminKey: string;
 }
@@ -27,8 +26,9 @@ interface RequestContext {
   isHttps: boolean;
 }
 
-export function createAdminRoutes({ db, store, authLimiter, dataDir, resolvedAdminKey }: Dependencies) {
+export function createAdminRoutes({ db, store, dataDir, resolvedAdminKey }: Dependencies) {
   const adminAuth = createAdminAuth(db);
+  const adminAuthLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 12 });
   function requireAdmin(req: http.IncomingMessage, res: http.ServerResponse) {
     if (!adminAuth.session(req)) {
       sendError(res, 401, 'Vui lòng đăng nhập tài khoản quản trị', 'ADMIN_UNAUTHORIZED');
@@ -40,10 +40,15 @@ export function createAdminRoutes({ db, store, authLimiter, dataDir, resolvedAdm
   return async function handleAdmin(req: http.IncomingMessage, res: http.ServerResponse,
     { pathname, method, clientIp, isHttps }: RequestContext) {
     if (pathname === '/api/admin/me' && method === 'GET') {
-      return sendJson(res, 200, { authenticated: Boolean(adminAuth.session(req)), configured: adminAuth.configured() });
+      const sess = adminAuth.session(req);
+      return sendJson(res, 200, {
+        authenticated: Boolean(sess),
+        configured: adminAuth.configured(),
+        username: sess?.username || null,
+      });
     }
     if (['/api/admin/setup', '/api/admin/enroll', '/api/admin/login'].includes(pathname) && method === 'POST') {
-      if (!authLimiter(`admin:${clientIp}`)) return sendError(res, 429, 'Vui lòng đợi ít phút rồi thử lại.');
+      if (!adminAuthLimiter(`admin:${clientIp}`)) return sendError(res, 429, 'Vui lòng đợi ít phút rồi thử lại.');
       const body = await readJsonBody(req);
       await checkChallenge(body, 'admin_' + pathname.split('/').pop());
       if (pathname.endsWith('/setup')) {
@@ -67,7 +72,8 @@ export function createAdminRoutes({ db, store, authLimiter, dataDir, resolvedAdm
       const current = session.id;
       if (method === 'GET') {
         const sessions = db.prepare('SELECT id, device, created, expires FROM admin_sessions WHERE expires>? ORDER BY created DESC').all(Date.now());
-        return sendJson(res, 200, { sessions, current });
+        const recRow = db.prepare<{ count: number }>('SELECT COUNT(*) AS count FROM admin_recovery WHERE account_id=1').get();
+        return sendJson(res, 200, { sessions, current, recoveryRemaining: Number(recRow?.count ?? 0) });
       }
       if (method === 'DELETE') {
         const { id } = await readJsonBody(req);
@@ -142,12 +148,12 @@ export function createAdminRoutes({ db, store, authLimiter, dataDir, resolvedAdm
 
     if (pathname === '/api/admin/export/transactions.csv' && method === 'GET') {
       if (!requireAdmin(req, res)) return;
-      const dash = store.getAdminDashboard();
+      const transactions = store.listAllBillingTransactions();
       return sendCsv(
         res,
         `chotmau-transactions-${new Date().toISOString().slice(0, 10)}.csv`,
         ['Mã GD', 'Xưởng', 'Email', 'Kỳ hạn', 'Số tiền (VND)', 'Số ngày', 'Mã CK', 'Mã giao dịch ngân hàng', 'Người duyệt', 'Ghi chú', 'Thời gian'],
-        dash.billingTransactions.map((t) => [
+        transactions.map((t) => [
           t.id, t.workspace_name, t.owner_email, t.term, t.amount, t.days, t.transfer_code, t.bank_reference, t.actor, t.note, t.created_at,
         ])
       );

@@ -1,3 +1,4 @@
+import { HttpError } from './http-error.js';
 import type http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,8 @@ const MIME_TYPES: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
+  '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 export const EXT_BY_MIME: Record<string, string> = {
@@ -75,7 +78,7 @@ function readRawBody(req: http.IncomingMessage, maxBytes: number) {
     req.on('data', (chunk) => {
       size += chunk.length;
       if (size > maxBytes) {
-        reject(new Error('Dữ liệu tải lên vượt quá giới hạn cho phép'));
+        reject(new HttpError(400, 'Dữ liệu tải lên vượt quá giới hạn cho phép'));
         req.destroy();
         return;
       }
@@ -100,9 +103,16 @@ export function streamUploadToFile(
     const fail = (err: Error) => {
       if (settled) return;
       settled = true;
-      ws.destroy();
-      fs.rmSync(destPath, { force: true });
-      reject(err);
+      const finishFail = () => {
+        fs.rmSync(destPath, { force: true });
+        reject(err);
+      };
+      if (ws.closed) {
+        finishFail();
+      } else {
+        ws.once('close', finishFail);
+        ws.destroy();
+      }
     };
 
     req.on('data', (chunk) => {
@@ -110,7 +120,7 @@ export function streamUploadToFile(
       size += chunk.length;
       if (size > maxBytes) {
         req.pause();
-        fail(exceedError ? exceedError() : new Error('File tải lên vượt quá giới hạn 25MB'));
+        fail(exceedError ? exceedError() : new HttpError(400, 'File tải lên vượt quá giới hạn 25MB'));
         return;
       }
       if (!ws.write(chunk)) {
@@ -143,7 +153,7 @@ export async function readJsonBody(req: http.IncomingMessage): Promise<Record<st
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
     return body as Record<string, unknown>;
   } catch {
-    throw new Error('Dữ liệu JSON không hợp lệ');
+    throw new HttpError(400, 'Dữ liệu JSON không hợp lệ');
   }
 }
 
@@ -151,14 +161,14 @@ export function validateUploadedFile(ext: string, filePath: string) {
   const fd = fs.openSync(filePath, 'r');
   try {
     const stat = fs.fstatSync(fd);
-    if (stat.size === 0) throw new Error('File ảnh rỗng');
+    if (stat.size === 0) throw new HttpError(400, 'File ảnh rỗng');
 
     if (ext === '.svg') {
-      if (stat.size > 2 * 1024 * 1024) throw new Error('File SVG tối đa 2MB');
+      if (stat.size > 2 * 1024 * 1024) throw new HttpError(400, 'File SVG tối đa 2MB');
       const text = fs.readFileSync(filePath, 'utf8');
-      if (!/<svg[\s>]/i.test(text)) throw new Error('File SVG không hợp lệ');
+      if (!/<svg[\s>]/i.test(text)) throw new HttpError(400, 'File SVG không hợp lệ');
       if (/<script[\s>/]|<foreignObject[\s>/]|javascript\s*:|(?:^|[\s/"'>])on[a-z]+\s*=/i.test(text)) {
-        throw new Error('File SVG chứa mã nhúng không được phép');
+        throw new HttpError(400, 'File SVG chứa mã nhúng không được phép');
       }
       return;
     }
@@ -170,22 +180,22 @@ export function validateUploadedFile(ext: string, filePath: string) {
         && bytesRead >= 12
         && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47
         && head[4] === 0x0d && head[5] === 0x0a && head[6] === 0x1a && head[7] === 0x0a;
-      if (!ok) throw new Error('File PNG không hợp lệ');
+      if (!ok) throw new HttpError(400, 'File PNG không hợp lệ');
       return;
     }
     if (ext === '.jpg') {
       const ok = bytesRead >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
-      if (!ok) throw new Error('File JPG không hợp lệ');
+      if (!ok) throw new HttpError(400, 'File JPG không hợp lệ');
       return;
     }
     if (ext === '.gif') {
-      if (bytesRead < 4 || head.subarray(0, 4).toString('ascii') !== 'GIF8') throw new Error('File GIF không hợp lệ');
+      if (bytesRead < 4 || head.subarray(0, 4).toString('ascii') !== 'GIF8') throw new HttpError(400, 'File GIF không hợp lệ');
       return;
     }
     if (ext === '.webp') {
       const riff = head.subarray(0, 4).toString('ascii');
       const webp = head.subarray(8, 12).toString('ascii');
-      if (bytesRead < 12 || riff !== 'RIFF' || webp !== 'WEBP') throw new Error('File WebP không hợp lệ');
+      if (bytesRead < 12 || riff !== 'RIFF' || webp !== 'WEBP') throw new HttpError(400, 'File WebP không hợp lệ');
     }
   } finally {
     fs.closeSync(fd);
@@ -231,9 +241,10 @@ export function serveFile(res: http.ServerResponse, filePath: string, extraHeade
 }
 
 export function safeResolve(baseDir: string, reqPath: string) {
+  const base = path.resolve(baseDir);
   const clean = path.normalize(reqPath).replace(/^(\.\.(\/|\\|$))+/, '');
-  const resolved = path.resolve(baseDir, '.' + path.sep + clean);
-  if (!resolved.startsWith(path.resolve(baseDir))) return null;
+  const resolved = path.resolve(base, '.' + path.sep + clean);
+  if (resolved !== base && !resolved.startsWith(base + path.sep)) return null;
   return resolved;
 }
 
@@ -250,8 +261,11 @@ export function loadOrCreateSecret(dataDir: string) {
 
 export function getClientIp(req: http.IncomingMessage) {
   if (process.env.TRUST_PROXY === '1') {
-    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    if (fwd) return fwd;
+    const hops = String(req.headers['x-forwarded-for'] || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (hops.length > 0) return hops[hops.length - 1];
   }
   return req.socket?.remoteAddress || 'unknown';
 }

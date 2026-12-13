@@ -1,3 +1,4 @@
+import { HttpError } from './http-error.js';
 import type * as Rows from './postgres/rows.js';
 import path from 'node:path';
 import { verifyPassword } from './auth.js';
@@ -102,14 +103,18 @@ export class ChotMauStore extends WorkspaceStore {
     return this._hydrateProject(project, 'studio', viewerRole);
   }
 
+  _assertWorkspaceActive(workspaceId: string) {
+    const wsCheck = this.db.prepare<{ id: string; is_suspended: number }>('SELECT id, is_suspended FROM workspaces WHERE id = ?').get(workspaceId);
+    if (wsCheck?.is_suspended && wsCheck.id !== 'ws_default') {
+      throw forbiddenError('Xưởng cung cấp phiếu duyệt này đang tạm ngưng hoạt động');
+    }
+  }
+
   getProjectDetailByToken(shareToken: string, unlockedValue: string | null = null) {
     const project = this.db.prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE share_token = ?').get(shareToken);
     if (!project) return null;
 
-    const wsCheck = this.db.prepare<{ id: string; is_suspended: number }>('SELECT id, is_suspended FROM workspaces WHERE id = ?').get(project.workspace_id);
-    if (wsCheck?.is_suspended && wsCheck.id !== 'ws_default') {
-      throw forbiddenError('Xưởng cung cấp phiếu duyệt này đang tạm ngưng hoạt động');
-    }
+    this._assertWorkspaceActive(project.workspace_id);
 
     if (!isPinUnlocked(project, unlockedValue)) {
       const wsRaw = this.db.prepare<{ id: string; name: string; phone: string; tagline: string }>('SELECT id, name, phone, tagline FROM workspaces WHERE id = ?').get(project.workspace_id);
@@ -128,8 +133,9 @@ export class ChotMauStore extends WorkspaceStore {
   }
 
   verifySharePin(shareToken: string, pin: unknown) {
-    const project = this.db.prepare<{ id: string; share_token: string; pin_hash: string }>('SELECT id, share_token, pin_hash FROM projects WHERE share_token = ?').get(shareToken);
-    if (!project) throw new Error('Link duyệt mẫu không tồn tại');
+    const project = this.db.prepare<{ id: string; workspace_id: string; share_token: string; pin_hash: string }>('SELECT id, workspace_id, share_token, pin_hash FROM projects WHERE share_token = ?').get(shareToken);
+    if (!project) throw new HttpError(400, 'Link duyệt mẫu không tồn tại');
+    this._assertWorkspaceActive(project.workspace_id);
     if (!project.pin_hash) {
       return { projectId: project.id, shareToken: project.share_token, cookiePayload: pinCookiePayload(project) };
     }
@@ -167,9 +173,10 @@ export class ChotMauStore extends WorkspaceStore {
   resolveShareMedia(shareToken: string, filename: string, unlockedValue: string | null = null) {
     const safeName = path.posix.basename(String(filename || ''));
     const project = this.db
-      .prepare<{ id: string; pin_hash: string }>('SELECT id, pin_hash FROM projects WHERE share_token = ?')
+      .prepare<{ id: string; workspace_id: string; pin_hash: string }>('SELECT id, workspace_id, pin_hash FROM projects WHERE share_token = ?')
       .get(shareToken);
     if (!project) return null;
+    this._assertWorkspaceActive(project.workspace_id);
     if (!isPinUnlocked(project, unlockedValue)) {
       const err: Error & { code?: string; statusCode?: number } = new Error('Vui lòng nhập mã PIN để xem mẫu');
       err.statusCode = 403;
@@ -316,18 +323,25 @@ export class ChotMauStore extends WorkspaceStore {
     watermarkEnabled = true,
     accessPin = '',
   }: ProjectInput) {
-    if (!title?.trim()) throw new Error('Vui lòng nhập tên sản phẩm / hạng mục');
-    if (!clientName?.trim()) throw new Error('Vui lòng nhập tên khách hàng');
-    const normalizedPages = normalizePages({ pages, imagePath });
-    const pinHash = validatePinOrEmpty(accessPin);
+    if (!title?.trim()) throw new HttpError(400, 'Vui lòng nhập tên sản phẩm / hạng mục');
+    if (!clientName?.trim()) throw new HttpError(400, 'Vui lòng nhập tên khách hàng');
+    const isOwner = workspace.current_member?.role === 'owner';
     const deposit = Math.max(0, Math.round(Number(depositAmount) || 0));
     const total = Math.max(0, Math.round(Number(totalAmount) || 0));
+    if (!isOwner && (total > 0 || deposit > 0 || String(accessPin || '').trim())) {
+      throw forbiddenError('Chỉ chủ xưởng mới được đặt tổng giá trị, tiền cọc hoặc mã PIN bảo vệ link');
+    }
+    if (!canViewFinanceRole(workspace.current_member?.role) && Boolean(hidePrice)) {
+      throw forbiddenError('Chỉ chủ xưởng hoặc kế toán mới được thay đổi chế độ ẩn giá');
+    }
+    const normalizedPages = normalizePages({ pages, imagePath });
+    const pinHash = validatePinOrEmpty(accessPin);
     const depositStatus = deposit > 0 ? 'pending' : 'none';
     const actor = workspace.current_member?.name || workspace.name;
 
     return this._tx(() => {
       const ws = this.db.prepare<Rows.WorkspacesRow>('SELECT * FROM workspaces WHERE id = ?').get(workspace.id);
-      if (!ws) throw new Error('Không tìm thấy xưởng');
+      if (!ws) throw new HttpError(404, 'Không tìm thấy xưởng');
       this._assertQuotaAvailable(ws);
       this._assertOwnedUploads(ws.id, normalizedPages);
 
@@ -387,9 +401,9 @@ export class ChotMauStore extends WorkspaceStore {
       const project = this.db
         .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
         .get(projectId, workspace.id);
-      if (!project) throw new Error('Không tìm thấy dự án');
+      if (!project) throw new HttpError(404, 'Không tìm thấy dự án');
       if (isClosedProjectStatus(project.status)) {
-        throw new Error('Không thể sửa đơn đã chốt duyệt, đã hoàn tất hoặc đã hủy');
+        throw new HttpError(400, 'Không thể sửa đơn đã chốt duyệt, đã hoàn tất hoặc đã hủy');
       }
 
       const nextTotal = data.totalAmount !== undefined
@@ -407,10 +421,13 @@ export class ChotMauStore extends WorkspaceStore {
           throw forbiddenError('Chỉ chủ xưởng mới được đặt hoặc gỡ mã PIN bảo vệ link');
         }
       }
+      if (!canViewFinanceRole(workspace.current_member?.role) && data.hidePrice !== undefined && Boolean(data.hidePrice) !== Boolean(project.hide_price)) {
+        throw forbiddenError('Chỉ chủ xưởng hoặc kế toán mới được thay đổi chế độ ẩn giá');
+      }
 
       const title = String(data.title ?? project.title).trim();
       const clientName = String(data.clientName ?? project.client_name).trim();
-      if (!title || !clientName) throw new Error('Tên đơn và tên khách hàng không được để trống');
+      if (!title || !clientName) throw new HttpError(400, 'Tên đơn và tên khách hàng không được để trống');
 
       const depositStatus = nextDeposit <= 0
         ? 'none'
@@ -480,18 +497,18 @@ export class ChotMauStore extends WorkspaceStore {
     const actor = workspace.current_member?.name || workspace.name;
     return this._tx(() => {
       const ws = this.db.prepare<Rows.WorkspacesRow>('SELECT * FROM workspaces WHERE id = ?').get(workspace.id);
-      if (!ws) throw new Error('Không tìm thấy xưởng');
+      if (!ws) throw new HttpError(404, 'Không tìm thấy xưởng');
       this._assertQuotaAvailable(ws);
 
       const src = this.db
         .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
         .get(projectId, workspace.id);
-      if (!src) throw new Error('Không tìm thấy đơn gốc để nhân bản');
+      if (!src) throw new HttpError(404, 'Không tìm thấy đơn gốc để nhân bản');
 
       const latestVer = this.db
         .prepare<Rows.VersionsRow>('SELECT * FROM versions WHERE project_id = ? ORDER BY version_number DESC LIMIT 1')
         .get(projectId);
-      if (!latestVer) throw new Error('Đơn gốc không có file mẫu');
+      if (!latestVer) throw new HttpError(400, 'Đơn gốc không có file mẫu');
 
       const srcPages = this.db
         .prepare<Rows.VersionPagesRow>('SELECT * FROM version_pages WHERE version_id = ? ORDER BY page_number ASC')
@@ -556,9 +573,9 @@ export class ChotMauStore extends WorkspaceStore {
       const project = this.db
         .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
         .get(projectId, workspace.id);
-      if (!project) throw new Error('Không tìm thấy dự án');
+      if (!project) throw new HttpError(404, 'Không tìm thấy dự án');
       if (project.status === 'approved' || project.status === 'completed') {
-        throw new Error('Đơn đã chốt duyệt chứng cứ không thể hủy');
+        throw new HttpError(400, 'Đơn đã chốt duyệt chứng cứ không thể hủy');
       }
 
       const ts = nowIso();
@@ -577,12 +594,15 @@ export class ChotMauStore extends WorkspaceStore {
   }
 
   rotateShareToken(workspace: Workspace, projectId: string) {
+    if (workspace.current_member?.role !== 'owner') {
+      throw forbiddenError('Chỉ chủ xưởng mới được thu hồi và đổi link duyệt mẫu');
+    }
     const actor = workspace.current_member?.name || workspace.name;
     return this._tx(() => {
       const project = this.db
         .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
         .get(projectId, workspace.id);
-      if (!project) throw new Error('Không tìm thấy dự án');
+      if (!project) throw new HttpError(404, 'Không tìm thấy dự án');
 
       const newToken = generateShareToken();
       const ts = nowIso();
@@ -605,9 +625,9 @@ export class ChotMauStore extends WorkspaceStore {
       const project = this.db
         .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
         .get(projectId, workspace.id);
-      if (!project) throw new Error('Không tìm thấy dự án');
+      if (!project) throw new HttpError(404, 'Không tìm thấy dự án');
       if (isClosedProjectStatus(project.status)) {
-        throw new Error('Đơn hàng đã khóa hoặc đã hủy, không thể tải thêm phiên bản');
+        throw new HttpError(400, 'Đơn hàng đã khóa hoặc đã hủy, không thể tải thêm phiên bản');
       }
       this._assertOwnedUploads(workspace.id, normalizedPages);
 
@@ -643,11 +663,11 @@ export class ChotMauStore extends WorkspaceStore {
 
   addStudioAnnotation(workspace: Workspace, versionId: string, { pageId = '', xPercent, yPercent, authorName, content }: AnnotationInput) {
     const version = this.db.prepare<Rows.VersionsRow>('SELECT * FROM versions WHERE id = ?').get(versionId);
-    if (!version) throw new Error('Không tìm thấy phiên bản');
+    if (!version) throw new HttpError(404, 'Không tìm thấy phiên bản');
     const project = this.db
       .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
       .get(version.project_id, workspace.id);
-    if (!project) throw new Error('Không tìm thấy đơn hàng');
+    if (!project) throw new HttpError(404, 'Không tìm thấy đơn hàng');
 
     const actor = workspace.current_member?.name || authorName || 'Kỹ thuật xưởng';
     return this._insertAnnotation(project, version, {
@@ -662,7 +682,8 @@ export class ChotMauStore extends WorkspaceStore {
 
   addClientAnnotationByToken(shareToken: string, versionId: string, { pageId = '', xPercent, yPercent, authorName, content }: AnnotationInput, unlockedValue: string | null = null) {
     const project = this.db.prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE share_token = ?').get(shareToken);
-    if (!project) throw new Error('Link duyệt mẫu không tồn tại');
+    if (!project) throw new HttpError(400, 'Link duyệt mẫu không tồn tại');
+    this._assertWorkspaceActive(project.workspace_id);
     if (!isPinUnlocked(project, unlockedValue)) {
       const err: Error & { code?: string; statusCode?: number } = new Error('Vui lòng nhập mã PIN để góp ý');
       err.statusCode = 403;
@@ -671,7 +692,7 @@ export class ChotMauStore extends WorkspaceStore {
     const version = this.db
       .prepare<Rows.VersionsRow>('SELECT * FROM versions WHERE id = ? AND project_id = ?')
       .get(versionId, project.id);
-    if (!version) throw new Error('Không tìm thấy phiên bản thuộc đơn này');
+    if (!version) throw new HttpError(404, 'Không tìm thấy phiên bản thuộc đơn này');
 
     return this._insertAnnotation(project, version, {
       pageId,
@@ -686,7 +707,7 @@ export class ChotMauStore extends WorkspaceStore {
   _insertAnnotation(project: Rows.ProjectsRow, version: Rows.VersionsRow, { pageId = '', xPercent, yPercent, authorName, authorRole, content }: AuthoredAnnotation) {
     const cleanContent = String(content || '').trim();
     const cleanAuthor = String(authorName || '').trim() || 'Khách hàng';
-    if (!cleanContent) throw new Error('Nội dung ghi chú không được để trống');
+    if (!cleanContent) throw new HttpError(400, 'Nội dung ghi chú không được để trống');
 
     const rawX = Number(xPercent);
     const rawY = Number(yPercent);
@@ -697,10 +718,10 @@ export class ChotMauStore extends WorkspaceStore {
       const freshVer = this.db.prepare<Rows.VersionsRow>('SELECT * FROM versions WHERE id = ?').get(version.id);
       const freshPrj = this.db.prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ?').get(project.id);
       if (!freshVer || freshVer.is_locked) {
-        throw new Error('Phiên bản này đã bị khóa, không thể thêm ghi chú mới');
+        throw new HttpError(400, 'Phiên bản này đã bị khóa, không thể thêm ghi chú mới');
       }
       if (!freshPrj || isClosedProjectStatus(freshPrj.status)) {
-        throw new Error('Dự án đã chốt duyệt hoặc đã hủy');
+        throw new HttpError(400, 'Dự án đã chốt duyệt hoặc đã hủy');
       }
 
       let resolvedPage = null;
@@ -708,7 +729,7 @@ export class ChotMauStore extends WorkspaceStore {
         resolvedPage = this.db
           .prepare<Rows.VersionPagesRow>('SELECT * FROM version_pages WHERE id = ? AND version_id = ?')
           .get(pageId, freshVer.id);
-        if (!resolvedPage) throw new Error('Trang maket không thuộc phiên bản này');
+        if (!resolvedPage) throw new HttpError(400, 'Trang maket không thuộc phiên bản này');
       } else {
         resolvedPage = this.db
           .prepare<Rows.VersionPagesRow>('SELECT * FROM version_pages WHERE version_id = ? ORDER BY page_number ASC LIMIT 1')
@@ -744,84 +765,88 @@ export class ChotMauStore extends WorkspaceStore {
 
   toggleAnnotationStatus(workspace: Workspace, annotationId: string, nextStatus: unknown) {
     const ann = this.db.prepare<Rows.AnnotationsRow>('SELECT * FROM annotations WHERE id = ?').get(annotationId);
-    if (!ann) throw new Error('Không tìm thấy ghim ghi chú');
+    if (!ann) throw new HttpError(404, 'Không tìm thấy ghim ghi chú');
 
     const version = this.db.prepare<Rows.VersionsRow>('SELECT * FROM versions WHERE id = ?').get(ann.version_id);
-    if (!version) throw new Error('Không tìm thấy phiên bản');
+    if (!version) throw new HttpError(404, 'Không tìm thấy phiên bản');
     const project = this.db
       .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
       .get(version.project_id, workspace.id);
-    if (!project) throw new Error('Không tìm thấy ghim ghi chú');
+    if (!project) throw new HttpError(404, 'Không tìm thấy ghim ghi chú');
     if (isClosedProjectStatus(project.status)) {
-      throw new Error('Dự án đã chốt duyệt hoặc đã hủy, không thể thay đổi trạng thái ghi chú');
+      throw new HttpError(400, 'Dự án đã chốt duyệt hoặc đã hủy, không thể thay đổi trạng thái ghi chú');
     }
 
     const status = nextStatus === 'resolved' ? 'resolved' : 'open';
-    this.db.prepare('UPDATE annotations SET status = ? WHERE id = ?').run(status, annotationId);
-    this.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(nowIso(), project.id);
-
-    return this.db.prepare<Rows.AnnotationsRow>('SELECT * FROM annotations WHERE id = ?').get(annotationId);
+    return this._tx(() => {
+      this.db.prepare('UPDATE annotations SET status = ? WHERE id = ?').run(status, annotationId);
+      this.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(nowIso(), project.id);
+      return this.db.prepare<Rows.AnnotationsRow>('SELECT * FROM annotations WHERE id = ?').get(annotationId);
+    });
   }
 
   addAnnotationReply(workspace: Workspace, annotationId: string, { content }: { content?: unknown }) {
     const clean = String(content || '').trim();
-    if (!clean) throw new Error('Nội dung trả lời không được để trống');
+    if (!clean) throw new HttpError(400, 'Nội dung trả lời không được để trống');
     const ann = this.db.prepare<Rows.AnnotationsRow>('SELECT * FROM annotations WHERE id = ?').get(annotationId);
-    if (!ann) throw new Error('Không tìm thấy ghim ghi chú');
+    if (!ann) throw new HttpError(404, 'Không tìm thấy ghim ghi chú');
     const version = this.db.prepare<Rows.VersionsRow>('SELECT * FROM versions WHERE id = ?').get(ann.version_id);
-    if (!version) throw new Error('Không tìm thấy phiên bản');
+    if (!version) throw new HttpError(404, 'Không tìm thấy phiên bản');
     const project = this.db
       .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
       .get(version.project_id, workspace.id);
-    if (!project) throw new Error('Không tìm thấy đơn hàng');
+    if (!project) throw new HttpError(404, 'Không tìm thấy đơn hàng');
     if (project.status === 'cancelled') {
-      throw new Error('Đơn hàng đã hủy');
+      throw new HttpError(400, 'Đơn hàng đã hủy');
     }
 
     const actor = workspace.current_member?.name || workspace.name || 'Xưởng';
     const replyId = uid('rep_');
     const ts = nowIso();
-    this.db.prepare(`
-      INSERT INTO annotation_replies (id, annotation_id, author_name, author_role, content, created_at)
-      VALUES (?, ?, ?, 'studio', ?, ?)
-    `).run(replyId, annotationId, actor, clean, ts);
-    this.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, project.id);
-    this._addLog(project.id, 'pin_replied', actor, `Trả lời ghim #${ann.pin_number}: "${clean}"`);
+    return this._tx(() => {
+      this.db.prepare(`
+        INSERT INTO annotation_replies (id, annotation_id, author_name, author_role, content, created_at)
+        VALUES (?, ?, ?, 'studio', ?, ?)
+      `).run(replyId, annotationId, actor, clean, ts);
+      this.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(ts, project.id);
+      this._addLog(project.id, 'pin_replied', actor, `Trả lời ghim #${ann.pin_number}: "${clean}"`);
 
-    return this.db.prepare<Rows.AnnotationRepliesRow>('SELECT * FROM annotation_replies WHERE id = ?').get(replyId);
+      return this.db.prepare<Rows.AnnotationRepliesRow>('SELECT * FROM annotation_replies WHERE id = ?').get(replyId);
+    });
   }
 
   approveByToken(shareToken: string, { versionId, approverName, approverPhone = '', note = '', signatureData = '' }: ApprovalInput, unlockedValue: string | null = null) {
     const cleanName = String(approverName || '').trim();
-    if (!cleanName) throw new Error('Vui lòng nhập họ tên người xác nhận chốt mẫu');
+    if (!cleanName) throw new HttpError(400, 'Vui lòng nhập họ tên người xác nhận chốt mẫu');
 
     validateSignaturePng(signatureData);
 
     return this._tx(() => {
       const project = this.db.prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE share_token = ?').get(shareToken);
-      if (!project) throw new Error('Không tìm thấy link duyệt mẫu');
+      if (!project) throw new HttpError(404, 'Không tìm thấy link duyệt mẫu');
+      this._assertWorkspaceActive(project.workspace_id);
       if (!isPinUnlocked(project, unlockedValue)) {
         const err: Error & { code?: string; statusCode?: number } = new Error('Vui lòng nhập mã PIN để chốt duyệt mẫu');
         err.statusCode = 403;
         throw err;
       }
       if (project.status === 'approved' || project.status === 'completed') {
-        throw new Error('Mẫu này đã được chốt duyệt trước đó');
+        throw new HttpError(400, 'Mẫu này đã được chốt duyệt trước đó');
       }
       if (project.status === 'cancelled') {
-        throw new Error('Đơn hàng này đã bị hủy');
+        throw new HttpError(400, 'Đơn hàng này đã bị hủy');
       }
 
       const latestVersion = this.db
         .prepare<Rows.VersionsRow>('SELECT * FROM versions WHERE project_id = ? ORDER BY version_number DESC LIMIT 1')
         .get(project.id);
-      if (!latestVersion) throw new Error('Chưa có phiên bản mẫu nào');
+      if (!latestVersion) throw new HttpError(400, 'Chưa có phiên bản mẫu nào');
 
       if (versionId && versionId !== latestVersion.id) {
-        throw new Error(`Chỉ có thể chốt duyệt phiên bản mới nhất (V${latestVersion.version_number})`);
+        throw new HttpError(400, `Chỉ có thể chốt duyệt phiên bản mới nhất (V${latestVersion.version_number})`);
       }
       if (latestVersion.is_locked) {
-        throw new Error('Phiên bản này đã bị khóa');
+        throw new HttpError(400, 'Phiên bản này đã bị khóa');
       }
 
       const ts = nowIso();
@@ -864,17 +889,18 @@ export class ChotMauStore extends WorkspaceStore {
   reportDepositByToken(shareToken: string, { note = '' }: { note?: string } = {}, unlockedValue: string | null = null) {
     return this._tx(() => {
       const project = this.db.prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE share_token = ?').get(shareToken);
-      if (!project) throw new Error('Không tìm thấy link duyệt mẫu');
+      if (!project) throw new HttpError(404, 'Không tìm thấy link duyệt mẫu');
+      this._assertWorkspaceActive(project.workspace_id);
       if (!isPinUnlocked(project, unlockedValue)) {
         const err: Error & { code?: string; statusCode?: number } = new Error('Vui lòng nhập mã PIN');
         err.statusCode = 403;
         throw err;
       }
       if (project.status !== 'approved' && project.status !== 'completed') {
-        throw new Error('Vui lòng chốt duyệt mẫu trước khi báo chuyển khoản đặt cọc');
+        throw new HttpError(400, 'Vui lòng chốt duyệt mẫu trước khi báo chuyển khoản đặt cọc');
       }
       if ((project.deposit_amount || 0) <= 0) {
-        throw new Error('Đơn hàng này không yêu cầu đặt cọc');
+        throw new HttpError(400, 'Đơn hàng này không yêu cầu đặt cọc');
       }
       if (project.deposit_status === 'confirmed') {
         return this.getProjectDetailByToken(shareToken, unlockedValue);
@@ -906,12 +932,12 @@ export class ChotMauStore extends WorkspaceStore {
       const project = this.db
         .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
         .get(projectId, workspace.id);
-      if (!project) throw new Error('Không tìm thấy dự án');
+      if (!project) throw new HttpError(404, 'Không tìm thấy dự án');
       if (project.status !== 'approved' && project.status !== 'completed') {
-        throw new Error('Chỉ xác nhận thu cọc sau khi khách đã chốt duyệt mẫu');
+        throw new HttpError(400, 'Chỉ xác nhận thu cọc sau khi khách đã chốt duyệt mẫu');
       }
       if ((project.deposit_amount || 0) <= 0) {
-        throw new Error('Đơn hàng này không có khoản tiền cọc');
+        throw new HttpError(400, 'Đơn hàng này không có khoản tiền cọc');
       }
 
       const ts = nowIso();
@@ -939,8 +965,8 @@ export class ChotMauStore extends WorkspaceStore {
       const project = this.db
         .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
         .get(projectId, workspace.id);
-      if (!project) throw new Error('Không tìm thấy dự án');
-      if ((project.deposit_amount || 0) <= 0) throw new Error('Đơn hàng không có tiền cọc');
+      if (!project) throw new HttpError(404, 'Không tìm thấy dự án');
+      if ((project.deposit_amount || 0) <= 0) throw new HttpError(400, 'Đơn hàng không có tiền cọc');
 
       const nextStatus = project.deposit_reported_at ? 'reported_paid' : 'pending';
       const ts = nowIso();
@@ -962,12 +988,12 @@ export class ChotMauStore extends WorkspaceStore {
       const project = this.db
         .prepare<Rows.ProjectsRow>('SELECT * FROM projects WHERE id = ? AND workspace_id = ?')
         .get(projectId, workspace.id);
-      if (!project) throw new Error('Không tìm thấy dự án');
+      if (!project) throw new HttpError(404, 'Không tìm thấy dự án');
       if (project.status === 'completed') {
         return this.getProjectDetailById(workspace.id, project.id, workspace.current_member?.role);
       }
       if (project.status !== 'approved') {
-        throw new Error('Chỉ hoàn tất đơn hàng sau khi khách đã chốt duyệt bản in');
+        throw new HttpError(400, 'Chỉ hoàn tất đơn hàng sau khi khách đã chốt duyệt bản in');
       }
 
       const ts = nowIso();

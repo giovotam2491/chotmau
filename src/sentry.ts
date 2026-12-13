@@ -34,6 +34,12 @@ export function createSentryReporter(dsn = process.env.SENTRY_DSN || '') {
         urlQueryParams: false, databaseQueryData: false, stackFrameVariables: false,
       },
       beforeSend(event) {
+        if (event.tags?.method && event.tags.method !== 'INTERNAL') {
+          delete event.request;
+          delete event.transaction;
+          delete event.breadcrumbs;
+          delete event.contexts?.trace;
+        }
         if (event.request) {
           delete event.request.cookies;
           delete event.request.data;

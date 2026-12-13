@@ -1,3 +1,4 @@
+import { HttpError } from './http-error.js';
 import { checkChallenge, turnstileConfig } from './turnstile.js';
 import {
   EXT_BY_MIME,
@@ -15,6 +16,7 @@ import {
   loadOrCreateAdminKey,
 } from './http.js';
 import { createPaymentService, livePaymentConfig, paymentHistory, type PaymentProvider } from './payos.js';
+import { liveOtpMailer, type OtpMailer } from './otp.js';
 import { createAdminRoutes } from './admin-routes.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -23,7 +25,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createDatabase } from './db.js';
 import { ChotMauStore } from './store.js';
-import { runBackupSnapshot } from './backup.js';
+import { listBackups, runBackupSnapshot } from './backup.js';
 import { createSentryReporter } from './sentry.js';
 import {
   SESSION_COOKIE,
@@ -47,12 +49,14 @@ export function createApp({
   publicDir = path.resolve(rootDir, 'public'),
   adminKey = '',
   paymentConfig: overridePaymentConfig,
+  otpMailer: overrideOtpMailer,
   freeStorageLimitBytes,
 }: {
   dataDir?: string;
   publicDir?: string;
   adminKey?: string;
   paymentConfig?: { provider: PaymentProvider; origin: string } | null;
+  otpMailer?: OtpMailer | null;
   freeStorageLimitBytes?: number;
 } = {}) {
   const { db, uploadsDir } = createDatabase(dataDir);
@@ -62,15 +66,20 @@ export function createApp({
   const sentry = createSentryReporter();
 
   const authLimiter = createRateLimiter({ windowMs: 5 * 60 * 1000, max: 40 });
+  const pinIpLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 8 });
+  const pinTokenLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
   const shareLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 120 });
   const shareWriteLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30 });
   const uploadLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
 
   const paymentConfig = overridePaymentConfig !== undefined ? overridePaymentConfig : livePaymentConfig();
   const payments = paymentConfig && createPaymentService(store, paymentConfig.provider, paymentConfig.origin);
+  const mailer = overrideOtpMailer !== undefined ? overrideOtpMailer : liveOtpMailer();
+  const otpRequestLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 6 });
+  const otpVerifyLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
   const paymentLimiter = createRateLimiter({ windowMs: 60000, max: 10 });
 
-  const handleAdmin = createAdminRoutes({ db, store, authLimiter, dataDir, resolvedAdminKey });
+  const handleAdmin = createAdminRoutes({ db, store, dataDir, resolvedAdminKey });
 
   function getSessionContext(req: http.IncomingMessage) {
     const cookies = parseCookies(req.headers.cookie);
@@ -98,11 +107,16 @@ export function createApp({
   function isRequestHttps(req: http.IncomingMessage) {
     if ('encrypted' in req.socket && req.socket.encrypted) return true;
     if (process.env.TRUST_PROXY === '1') {
-      return String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+      const protos = String(req.headers['x-forwarded-proto'] || '')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      return protos[protos.length - 1] === 'https';
     }
     return false;
   }
 
+  let databaseDown = false;
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -119,15 +133,23 @@ export function createApp({
         }
       }
 
-      // --- Health ---
       if (pathname === '/api/health' && method === 'GET') {
-        db.prepare('SELECT 1').get();
+        try {
+          db.ping();
+        } catch {
+          if (!databaseDown) console.error('[ChốtMẫu health] PostgreSQL unavailable');
+          databaseDown = true;
+          return sendJson(res, 503, { ok: false, db: 'down' });
+        }
+        if (databaseDown) console.info('[ChốtMẫu health] PostgreSQL recovered');
+        databaseDown = false;
         return sendJson(res, 200, { ok: true, service: 'chotmau-mvp' });
       }
 
-      if (pathname === '/api/auth/challenge' && method === 'GET') return sendJson(res, 200, { sitekey: turnstileConfig().sitekey });
+      if (pathname === '/api/auth/challenge' && method === 'GET') {
+        return sendJson(res, 200, { sitekey: turnstileConfig().sitekey, emailOtpEnabled: Boolean(mailer) });
+      }
 
-      // --- Auth Routes ---
       if (pathname === '/api/auth/me' && method === 'GET') {
         const { workspace } = getSessionContext(req);
         return sendJson(res, 200, { workspace });
@@ -138,7 +160,7 @@ export function createApp({
         const body = await readJsonBody(req);
         await checkChallenge(body, 'register');
         const { workspace, sessionToken } = store.registerWorkspace(body);
-        if (!workspace) throw new Error('Không tìm thấy xưởng');
+        if (!workspace) throw new HttpError(404, 'Không tìm thấy xưởng');
         store.sendTelegramNotification(
           `[ChốtMẫu] Xưởng mới đăng ký:\n• Tên: ${workspace.name}\n• SĐT: ${workspace.phone || 'Chưa nhập'}\n• Email: ${workspace.owner_email}`
         ).catch(() => {});
@@ -149,8 +171,99 @@ export function createApp({
         if (!authLimiter(`login:${clientIp}`)) return sendError(res, 429, 'Thử đăng nhập quá nhiều lần, vui lòng đợi ít phút');
         const body = await readJsonBody(req);
         await checkChallenge(body, 'login');
-        const { workspace, sessionToken } = store.loginWorkspace(body);
-        return sendJson(res, 200, { workspace }, { 'Set-Cookie': buildSessionCookie(sessionToken, 7 * 24 * 3600, isHttps) });
+        if (body.otpCode !== undefined && String(body.otpCode).trim() !== '') {
+          if (!otpVerifyLimiter(`login2fa:${clientIp}`)) {
+            return sendError(res, 429, 'Thử mã OTP quá nhiều lần, vui lòng đợi ít phút');
+          }
+        }
+        const loginResult = store.loginWorkspace(body);
+        if (loginResult.requiresOtp) {
+          return sendJson(res, 200, { requiresOtp: true });
+        }
+        return sendJson(res, 200, { workspace: loginResult.workspace }, { 'Set-Cookie': buildSessionCookie(loginResult.sessionToken, 7 * 24 * 3600, isHttps) });
+      }
+
+      if (pathname === '/api/auth/otp/request-reset' && method === 'POST') {
+        if (!otpRequestLimiter(`otpreq:${clientIp}`)) {
+          return sendError(res, 429, 'Gửi yêu cầu OTP quá nhanh, vui lòng đợi ít phút rồi thử lại');
+        }
+        const body = await readJsonBody(req);
+        await checkChallenge(body, 'otp_request');
+        if (!mailer) {
+          return sendError(
+            res,
+            503,
+            'Máy chủ chưa bật gửi OTP qua Email. Bạn có thể đặt lại mật khẩu bằng mã Authenticator 2 lớp (nếu đã bật) hoặc liên hệ Zalo hỗ trợ.',
+            'EMAIL_OTP_DISABLED'
+          );
+        }
+        const prep = store.preparePasswordResetEmailOtp(body.identifier);
+        if (prep.shouldSend) {
+          try {
+            await mailer.sendOtpEmail({
+              to: prep.to,
+              workspaceName: prep.workspaceName,
+              code: prep.code,
+              expiresMinutes: 10,
+              idempotencyKey: `otp-reset/${prep.otpId}`,
+            });
+          } catch (err) {
+            try { store.markOtpSendFailed(prep.otpId); } catch {}
+            console.error('[ChốtMẫu OTP Mailer Error]', err);
+            return sendError(res, 503, 'Dịch vụ gửi mã OTP tạm gián đoạn, vui lòng thử lại sau');
+          }
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          message: 'Nếu tài khoản đã gắn email hợp lệ, mã OTP 6 số (hiệu lực 10 phút) đã được gửi tới hộp thư.',
+        });
+      }
+
+      if (pathname === '/api/auth/otp/reset-password' && method === 'POST') {
+        if (!otpVerifyLimiter(`otprst:${clientIp}`)) {
+          return sendError(res, 429, 'Thử xác thực OTP quá nhiều lần, vui lòng đợi ít phút');
+        }
+        const body = await readJsonBody(req);
+        await checkChallenge(body, 'otp_reset');
+        store.resetPasswordWithOtp(body);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (pathname === '/api/auth/recovery-email' && method === 'POST') {
+        if (!otpVerifyLimiter(`recemail:${clientIp}`)) {
+          return sendError(res, 429, 'Thao tác quá nhanh, vui lòng đợi ít phút rồi thử lại');
+        }
+        const ws = requireWorkspace(req, res);
+        if (!ws) return;
+        const body = await readJsonBody(req);
+        const workspace = store.updateRecoveryEmail(ws, body);
+        return sendJson(res, 200, { workspace });
+      }
+
+      if (pathname === '/api/auth/totp/setup' && method === 'POST') {
+        const ws = requireWorkspace(req, res);
+        if (!ws) return;
+        return sendJson(res, 200, store.beginMemberTotpSetup(ws));
+      }
+
+      if (pathname === '/api/auth/totp/enable' && method === 'POST') {
+        if (!otpVerifyLimiter(`totpen:${clientIp}`)) {
+          return sendError(res, 429, 'Thử mã OTP quá nhiều lần, vui lòng đợi ít phút');
+        }
+        const ws = requireWorkspace(req, res);
+        if (!ws) return;
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, store.enableMemberTotp(ws, body));
+      }
+
+      if (pathname === '/api/auth/totp/disable' && method === 'POST') {
+        if (!otpVerifyLimiter(`totpdis:${clientIp}`)) {
+          return sendError(res, 429, 'Thử mã OTP quá nhiều lần, vui lòng đợi ít phút');
+        }
+        const ws = requireWorkspace(req, res);
+        if (!ws) return;
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, store.disableMemberTotp(ws, body));
       }
 
       if (pathname === '/api/auth/demo' && method === 'POST') {
@@ -190,7 +303,6 @@ export function createApp({
         return sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildClearSessionCookie(isHttps) });
       }
 
-      // --- Public Client Share Routes ---
       if (pathname.startsWith('/api/share/')) {
         if (!shareLimiter(`share:${clientIp}`)) {
           return sendError(res, 429, 'Quá nhiều yêu cầu, vui lòng thử lại sau');
@@ -200,7 +312,7 @@ export function createApp({
       const unlockMatch = pathname.match(/^\/api\/share\/([^/]+)\/unlock$/);
       if (unlockMatch && method === 'POST') {
         const token = decodeURIComponent(unlockMatch[1]);
-        if (!authLimiter(`pin:${clientIp}:${token}`)) {
+        if (!pinIpLimiter(`pin-ip:${clientIp}`) || !pinTokenLimiter(`pin-tok:${token}`)) {
           return sendError(res, 429, 'Nhập sai PIN quá nhiều lần, vui lòng thử lại sau');
         }
         const body = await readJsonBody(req);
@@ -242,7 +354,7 @@ export function createApp({
         const token = decodeURIComponent(approveMatch[1]);
         const body = await readJsonBody(req);
         const project = store.approveByToken(token, body, getUnlockedProjectId(req, token));
-        if (!project || project.lockedByPin) throw new Error('Không tìm thấy đơn hàng');
+        if (!project || project.lockedByPin) throw new HttpError(404, 'Không tìm thấy đơn hàng');
         store.notifyWorkspaceTelegramByToken(
           token,
           `[ChốtMẫu] Khách ĐÃ KÝ CHỐT IN!\n• Đơn: ${project.title}\n• Khách: ${project.client_name}\n• Mã xác thực: ${project.approval?.verification_code || ''}`
@@ -258,7 +370,7 @@ export function createApp({
         const token = decodeURIComponent(reportDepMatch[1]);
         const body = await readJsonBody(req);
         const project = store.reportDepositByToken(token, body, getUnlockedProjectId(req, token));
-        if (!project || project.lockedByPin) throw new Error('Không tìm thấy đơn hàng');
+        if (!project || project.lockedByPin) throw new HttpError(404, 'Không tìm thấy đơn hàng');
         store.notifyWorkspaceTelegramByToken(
           token,
           `[ChốtMẫu] Khách báo ĐÃ CHUYỂN KHOẢN CỌC!\n• Đơn: ${project.title}\n• Số tiền: ${Number(project.deposit_amount || 0).toLocaleString('vi-VN')}đ\n• Ghi chú: ${body.note || '(Không)'}`
@@ -266,7 +378,6 @@ export function createApp({
         return sendJson(res, 200, { project });
       }
 
-      // --- Authenticated & Token-Protected Media Routes (GET + HEAD) ---
       const isMediaMethod = method === 'GET' || method === 'HEAD';
       const studioMediaMatch = pathname.match(/^\/api\/media\/studio\/([^/]+)\/([^/]+)$/);
       if (studioMediaMatch && isMediaMethod) {
@@ -292,7 +403,6 @@ export function createApp({
         return serveFile(res, target, MEDIA_SEC_HEADERS, method);
       }
 
-      // --- Protected Studio & Members Routes ---
       if (pathname === '/api/workspace') {
         const ws = requireWorkspace(req, res);
         if (!ws) return;
@@ -362,7 +472,7 @@ export function createApp({
         if (!ws) return;
         const body = await readJsonBody(req);
         const resData = store.requestUpgrade(ws, body);
-        if (!resData.workspace) throw new Error('Không tìm thấy xưởng');
+        if (!resData.workspace) throw new HttpError(404, 'Không tìm thấy xưởng');
         store.sendTelegramNotification(
           `[ChốtMẫu] Yêu cầu nâng cấp Pro (${resData.term.toUpperCase()} — ${Number(resData.amount || 0).toLocaleString('vi-VN')}đ)!\n• Xưởng: ${resData.workspace.name}\n• Zalo: ${body.contactPhone || resData.workspace.phone || 'Chưa nhập'}\n• Nội dung CK: ${resData.transferCode}\n• Ghi chú: ${body.note || '(Không)'}`
         ).catch(() => {});
@@ -542,28 +652,35 @@ export function createApp({
         return sendJson(res, 200, { annotation });
       }
 
-      // --- Public Static Pages (Note: /uploads/ is intentionally NOT public!) ---
       const isStaticRead = method === 'GET' || method === 'HEAD';
       const htmlHeaders = isHttps
         ? { ...HTML_SEC_HEADERS, 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' }
         : HTML_SEC_HEADERS;
+      const noindexHeaders = { ...htmlHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' };
       if ((pathname === '/' || pathname === '/index.html') && isStaticRead) {
         return serveFile(res, path.join(publicDir, 'index.html'), htmlHeaders, method);
       }
 
+      if (['/chinh-sach', '/chinh-sach/', '/dieu-khoan', '/bao-mat'].includes(pathname) && isStaticRead) {
+        return serveFile(res, path.join(publicDir, 'legal.html'), htmlHeaders, method);
+      }
+
       if (pathname.startsWith('/p/') && isStaticRead) {
-        return serveFile(res, path.join(publicDir, 'review.html'), htmlHeaders, method);
+        return serveFile(res, path.join(publicDir, 'review.html'), noindexHeaders, method);
       }
 
       if ((pathname === '/admin' || pathname === '/admin/') && isStaticRead) {
-        return serveFile(res, path.join(publicDir, 'admin.html'), htmlHeaders, method);
+        return serveFile(res, path.join(publicDir, 'admin.html'), noindexHeaders, method);
       }
 
       if (isStaticRead) {
         const target = safeResolve(publicDir, pathname.slice(1));
         if (target && fs.existsSync(target) && fs.statSync(target).isFile()) {
-          const headers: http.OutgoingHttpHeaders = path.extname(target) === '.html'
+          let headers: http.OutgoingHttpHeaders = path.extname(target) === '.html'
             ? htmlHeaders : { 'X-Content-Type-Options': 'nosniff' };
+          if (pathname === '/admin.html' || pathname === '/review.html') {
+            headers = noindexHeaders;
+          }
           if (/^\/dist\/shared-[A-Za-z0-9_-]{8}\.js$/.test(pathname)) {
             headers['Cache-Control'] = 'public, max-age=31536000, immutable';
           }
@@ -573,13 +690,21 @@ export function createApp({
 
       sendError(res, 404, 'Không tìm thấy tài nguyên');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Lỗi hệ thống';
-      const status = (err instanceof Error && 'statusCode' in err && typeof err.statusCode === 'number' && err.statusCode)
-        || (message.includes('không tìm thấy') || message.includes('Không tìm thấy') ? 404 : 400);
+      const explicit = err instanceof Error && 'statusCode' in err && typeof err.statusCode === 'number'
+        && Number.isInteger(err.statusCode) && err.statusCode >= 400 && err.statusCode <= 599;
+      const status = explicit ? Number(err.statusCode) : 500;
       if (status >= 500) {
-        sentry.captureException(err, { method: req.method, pathname: req.url, statusCode: status }).catch(() => {});
+        const safeError = new Error('HTTP request failed');
+        if (err instanceof Error && err.stack) {
+          safeError.stack = [safeError.message, ...err.stack.split('\n').filter(line => /^\s+at /.test(line))].join('\n');
+        }
+        console.error('[ChốtMẫu HTTP]', status, req.method, safeError.stack);
+        sentry.captureException(safeError, { method: req.method, statusCode: status }).catch(() => {});
       }
-      sendError(res, status, message, err instanceof Error && 'code' in err && typeof err.code === 'string' ? err.code : undefined);
+      const clientMessage = explicit ? err.message : 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau';
+      const code = !explicit ? 'INTERNAL_ERROR'
+        : ('code' in err && typeof err.code === 'string' ? err.code : undefined);
+      sendError(res, status, clientMessage, code);
     }
   });
 
@@ -612,29 +737,50 @@ if (process.argv[1] === __filename) {
   }, 12 * 3600 * 1000);
   orphanTimer.unref();
 
-  const dailyOpsTimer = setInterval(async () => {
+  let maintenanceRunning = false;
+  let lastDailyAlertAt = 0;
+  const runScheduledMaintenance = async () => {
+    if (maintenanceRunning) return;
+    maintenanceRunning = true;
     try {
-      await runBackupSnapshot(resolvedDataDir, { maxKeep: Number(process.env.BACKUP_RETENTION || 5) });
-    } catch (err) {
-      store.sendTelegramNotification(`[ChốtMẫu Ops CẢNH BÁO] Tự động backup thất bại: ${err instanceof Error ? err.message : String(err)}`).catch(() => {});
+      try { store.pruneExpiredSessions(); } catch {}
+      try {
+        const latestBackup = listBackups(resolvedDataDir)[0];
+        const latestMs = latestBackup ? Date.parse(latestBackup.created_at) : 0;
+        if (!latestBackup || !Number.isFinite(latestMs) || (Date.now() - latestMs) >= 24 * 3600 * 1000) {
+          await runBackupSnapshot(resolvedDataDir, { maxKeep: Number(process.env.BACKUP_RETENTION || 5) });
+        }
+      } catch (err) {
+        console.error('[ChốtMẫu Backup Error]', err);
+        store.sendTelegramNotification(`[ChốtMẫu Ops CẢNH BÁO] Tự động backup thất bại: ${err instanceof Error ? err.message : String(err)}`).catch(() => {});
+      }
+      if (Date.now() - lastDailyAlertAt >= 24 * 3600 * 1000) {
+        lastDailyAlertAt = Date.now();
+        try {
+          const disk = store._getDiskStats(resolvedDataDir);
+          if (disk.freePct !== null && disk.freePct < 15) {
+            store.sendTelegramNotification(`[ChốtMẫu Ops CẢNH BÁO] Ổ đĩa dữ liệu chỉ còn ${disk.freePct}% trống!`).catch(() => {});
+          }
+          const expiring = store.getExpiringProWorkspaces(5);
+          if (expiring.length > 0) {
+            const listText = expiring.map((w) => `• ${w.name} (${w.phone || w.owner_email}) — còn ${w.days_remaining} ngày`).join('\n');
+            store.sendTelegramNotification(`[ChốtMẫu CS] Xưởng Pro sắp hết hạn (≤5 ngày):\n${listText}`).catch(() => {});
+          }
+        } catch {}
+      }
+    } finally {
+      maintenanceRunning = false;
     }
-    try {
-      const disk = store._getDiskStats(resolvedDataDir);
-      if (disk.freePct !== null && disk.freePct < 15) {
-        store.sendTelegramNotification(`[ChốtMẫu Ops CẢNH BÁO] Ổ đĩa dữ liệu chỉ còn ${disk.freePct}% trống!`).catch(() => {});
-      }
-      const expiring = store.getExpiringProWorkspaces(5);
-      if (expiring.length > 0) {
-        const listText = expiring.map((w) => `• ${w.name} (${w.phone || w.owner_email}) — còn ${w.days_remaining} ngày`).join('\n');
-        store.sendTelegramNotification(`[ChốtMẫu CS] Xưởng Pro sắp hết hạn (≤5 ngày):\n${listText}`).catch(() => {});
-      }
-    } catch {}
-  }, 24 * 3600 * 1000);
-  dailyOpsTimer.unref();
+  };
+  const bootMaintenanceTimer = setTimeout(() => { void runScheduledMaintenance(); }, 3_000);
+  bootMaintenanceTimer.unref();
+  const maintenanceTimer = setInterval(() => { void runScheduledMaintenance(); }, 3600 * 1000);
+  maintenanceTimer.unref();
 
   const shutdown = () => {
     clearInterval(orphanTimer);
-    clearInterval(dailyOpsTimer);
+    clearTimeout(bootMaintenanceTimer);
+    clearInterval(maintenanceTimer);
     server.close(() => {
       try { db.close(); } catch {}
       process.exit(0);

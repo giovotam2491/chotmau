@@ -49,9 +49,6 @@ const tea = {
   approval: 'Đã kiểm tra tên Trà sen Hồ Tây và khối lượng tịnh 100 g. Duyệt in 2.000 tem.',
 };
 
-/**
- * Reset or initialize the shared Demo workspace (`ws_default`) in one clean transaction.
- */
 export function resetDemoWorkspace(db: Database, uploadsDir: string) {
   const { signV1Path, signV2Path, signV2SidePath, labelV1Path } = ensureDemoAssets(uploadsDir);
   const wsId = 'ws_default';
@@ -93,7 +90,6 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
       );
     }
 
-    // Collect custom uploaded files from ws_default before wipe
     const staleDemoFiles = db.prepare<{ image_path: string }>(`
       SELECT DISTINCT image_path FROM (
         SELECT v.image_path FROM versions v
@@ -105,7 +101,6 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
       )
     `).all(wsId, wsId).map((r) => r.image_path);
 
-    // Reset demo members cleanly (restore active owner/staff and remove custom staff added by demo testers)
     db.prepare('DELETE FROM workspace_members WHERE workspace_id = ?').run(wsId);
     db.prepare(`
       INSERT INTO workspace_members (id, workspace_id, name, email, password_hash, role, is_active, created_at)
@@ -117,8 +112,9 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
       VALUES (?, ?, ?, ?, ?, 'staff', 1, ?)
     `).run('mem_demo_staff', wsId, 'Hùng (Thiết kế)', 'hung@chotmau.vn', hashPassword('hung1234'), created);
 
-    // Clear all projects in ws_default and re-seed clean demo projects
     db.prepare('DELETE FROM projects WHERE workspace_id = ?').run(wsId);
+    db.prepare('DELETE FROM workspace_uploads WHERE workspace_id = ?').run(wsId);
+    db.prepare('DELETE FROM auth_otp_codes WHERE workspace_id = ?').run(wsId);
     for (const p of staleDemoFiles) {
       const fname = path.posix.basename(p || '');
       if (fname && !fname.startsWith('demo-')) {
@@ -188,7 +184,6 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
     db.prepare('INSERT INTO audit_logs (id, project_id, action, actor, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(uid('log_'), p1Id, 'version_uploaded', 'Hùng (Thiết kế)', flower.log, created);
 
-    // Approved tea label with a pending deposit.
     const p2Id = 'prj_demo2';
     const p2V1Id = 'ver_demo2_v1';
     const p2V1Pg1 = 'pg_demo2_v1_1';
@@ -249,7 +244,6 @@ export function resetDemoWorkspace(db: Database, uploadsDir: string) {
     try {
       db.exec('ROLLBACK;');
     } catch {
-      // ignore
     }
     throw err;
   }

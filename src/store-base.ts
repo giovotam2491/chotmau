@@ -1,3 +1,4 @@
+import { HttpError } from './http-error.js';
 import type { Database } from './postgres/database.js';
 import type * as Rows from './postgres/rows.js';
 import fs from 'node:fs';
@@ -5,6 +6,7 @@ import path from 'node:path';
 import {
   FREE_PLAN_LIMIT, FREE_STORAGE_LIMIT_BYTES, forbiddenError, nowIso, uid,
 } from './store-helpers.js';
+import { isDeliverableEmail } from './otp.js';
 
 export type Workspace = NonNullable<ReturnType<StoreBase['_sanitizeWorkspace']>>;
 
@@ -12,16 +14,55 @@ export class StoreBase {
   readonly db: Database;
   readonly uploadsDir: string;
   readonly freeStorageLimitBytes: number;
+  private _txDepth = 0;
 
   constructor(db: Database, uploadsDir = '', freeStorageLimitBytes = FREE_STORAGE_LIMIT_BYTES) {
     this.db = db;
     this.uploadsDir = uploadsDir;
     this.freeStorageLimitBytes = freeStorageLimitBytes;
+    this._backfillUploadSizes();
   }
 
-  _tx<T>(fn: () => T) {
-    this.db.beginWrite();
+  _backfillUploadSizes() {
+    if (!this.uploadsDir || !fs.existsSync(this.uploadsDir)) return;
+    const rows = this.db
+      .prepare<{ image_path: string }>("SELECT image_path FROM workspace_uploads WHERE size_bytes = 0 AND image_path NOT LIKE '/uploads/demo-%'")
+      .all();
+    if (!rows.length) return;
+    const stmt = this.db.prepare('UPDATE workspace_uploads SET size_bytes = ? WHERE image_path = ?');
+    for (const row of rows) {
+      const fname = path.posix.basename(row.image_path || '');
+      if (!fname || fname.startsWith('demo-')) continue;
+      try {
+        const st = fs.statSync(path.join(this.uploadsDir, fname));
+        if (st.isFile() && st.size > 0) stmt.run(st.size, row.image_path);
+      } catch {}
+    }
+  }
+
+  _tx<T>(fn: () => T): T {
+    if (this._txDepth > 0) {
+      const sp = `sp_${this._txDepth}`;
+      let entered = false;
+      try {
+        this.db.exec(`SAVEPOINT ${sp};`);
+        entered = true;
+        this._txDepth += 1;
+        const result = fn();
+        this.db.exec(`RELEASE SAVEPOINT ${sp};`);
+        return result;
+      } catch (err) {
+        if (entered) {
+          try { this.db.exec(`ROLLBACK TO SAVEPOINT ${sp};`); } catch {}
+        }
+        throw err;
+      } finally {
+        if (entered) this._txDepth -= 1;
+      }
+    }
     try {
+      this._txDepth = 1;
+      this.db.beginWrite();
       const result = fn();
       this.db.exec('COMMIT;');
       return result;
@@ -29,9 +70,10 @@ export class StoreBase {
       try {
         this.db.exec('ROLLBACK;');
       } catch {
-        // ignore
       }
       throw err;
+    } finally {
+      this._txDepth = 0;
     }
   }
 
@@ -63,6 +105,13 @@ export class StoreBase {
     const isDemo = ws.id === 'ws_default';
     const eff = this._effectivePlan(ws);
     const storageBytes = this._getWorkspaceStorageBytes(ws.id);
+    const totpEnabled = member?.id
+      ? Boolean(this.db.prepare('SELECT 1 FROM member_totp WHERE member_id = ?').get(member.id))
+      : false;
+    const recRow = member?.id
+      ? this.db.prepare<{ count: number }>('SELECT COUNT(*) AS count FROM member_recovery_codes WHERE member_id = ?').get(member.id)
+      : undefined;
+    const memberEmail = member ? member.email : ws.owner_email;
 
     return {
       id: ws.id,
@@ -93,43 +142,27 @@ export class StoreBase {
             name: member.name,
             email: member.email,
             role: member.role,
+            totp_enabled: totpEnabled,
+            recovery_remaining: Number(recRow?.count || 0),
+            has_deliverable_email: isDeliverableEmail(memberEmail),
           }
         : {
             id: '',
             name: ws.name,
             email: ws.owner_email,
             role: 'owner',
+            totp_enabled: false,
+            recovery_remaining: 0,
+            has_deliverable_email: isDeliverableEmail(memberEmail),
           },
     };
   }
 
   _getWorkspaceStorageBytes(workspaceId: string) {
-    if (!this.uploadsDir || !fs.existsSync(this.uploadsDir)) return 0;
-    const files = this.db.prepare<{ image_path: string }>(`
-      SELECT DISTINCT image_path FROM (
-        SELECT image_path FROM workspace_uploads WHERE workspace_id = ?
-        UNION
-        SELECT v.image_path FROM versions v
-        JOIN projects p ON p.id = v.project_id
-        WHERE p.workspace_id = ?
-        UNION
-        SELECT vp.image_path FROM version_pages vp
-        JOIN versions v ON v.id = vp.version_id
-        JOIN projects p ON p.id = v.project_id
-        WHERE p.workspace_id = ?
-      )
-    `).all(workspaceId, workspaceId, workspaceId);
-
-    let total = 0;
-    for (const row of files) {
-      const fname = path.posix.basename(row.image_path || '');
-      if (!fname || fname.startsWith('demo-')) continue;
-      try {
-        const st = fs.statSync(path.join(this.uploadsDir, fname));
-        if (st.isFile()) total += st.size;
-      } catch {}
-    }
-    return total;
+    const row = this.db
+      .prepare<{ total: number }>("SELECT COALESCE(SUM(size_bytes), 0) AS total FROM workspace_uploads WHERE workspace_id = ? AND image_path NOT LIKE '/uploads/demo-%'")
+      .get(workspaceId);
+    return Number(row?.total || 0);
   }
 
   _storageQuotaError() {
@@ -153,12 +186,12 @@ export class StoreBase {
     const FILE_MAX = 25 * 1024 * 1024;
     const declared = Number(Array.isArray(contentLengthHeader) ? contentLengthHeader[0] : contentLengthHeader || 0);
     if (Number.isFinite(declared) && declared > FILE_MAX) {
-      throw new Error('File tải lên vượt quá giới hạn 25MB');
+      throw new HttpError(400, 'File tải lên vượt quá giới hạn 25MB');
     }
     const ws = this.db
       .prepare<Pick<Rows.WorkspacesRow, 'id' | 'plan' | 'plan_expires_at'>>('SELECT id, plan, plan_expires_at FROM workspaces WHERE id = ?')
       .get(workspaceId);
-    if (!ws) throw new Error('Không tìm thấy xưởng');
+    if (!ws) throw new HttpError(404, 'Không tìm thấy xưởng');
     const eff = this._effectivePlan(ws);
     if (ws.id === 'ws_default' || eff.isPro) {
       return { maxBytes: FILE_MAX, quotaError: undefined };
@@ -193,7 +226,7 @@ export class StoreBase {
         continue;
       }
       if (this.uploadsDir && !fs.existsSync(path.join(this.uploadsDir, fname))) {
-        throw new Error('Không tìm thấy tệp ảnh mẫu đã tải lên');
+        throw new HttpError(404, 'Không tìm thấy tệp ảnh mẫu đã tải lên');
       }
       const owner = this.db
         .prepare<{ workspace_id: string }>('SELECT workspace_id FROM workspace_uploads WHERE image_path = ?')

@@ -1,3 +1,4 @@
+import { HttpError } from './http-error.js';
 import type * as Rows from './postgres/rows.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -12,18 +13,18 @@ const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 export function validateSignaturePng(signatureData: unknown) {
   if (typeof signatureData !== 'string' || !signatureData.startsWith('data:image/png;base64,')) {
-    throw new Error('Vui lòng ký tay xác nhận vào khung chữ ký trước khi chốt duyệt in');
+    throw new HttpError(400, 'Vui lòng ký tay xác nhận vào khung chữ ký trước khi chốt duyệt in');
   }
   const b64 = signatureData.slice('data:image/png;base64,'.length);
   if (!b64 || b64.length > 350_000) {
-    throw new Error('Dữ liệu chữ ký không hợp lệ hoặc quá lớn');
+    throw new HttpError(400, 'Dữ liệu chữ ký không hợp lệ hoặc quá lớn');
   }
   const buf = Buffer.from(b64, 'base64');
   if (buf.length < 60 || buf.length >= 250_000) {
-    throw new Error('Chữ ký xác nhận không hợp lệ hoặc bị trống');
+    throw new HttpError(400, 'Chữ ký xác nhận không hợp lệ hoặc bị trống');
   }
   if (!buf.subarray(0, 8).equals(PNG_MAGIC) || buf.subarray(12, 16).toString('ascii') !== 'IHDR') {
-    throw new Error('Ảnh chữ ký không đúng định dạng PNG hợp lệ');
+    throw new HttpError(400, 'Ảnh chữ ký không đúng định dạng PNG hợp lệ');
   }
 }
 
@@ -76,7 +77,7 @@ export function normalizePhone(phone: unknown) {
 function assertValidImagePath(imagePath: unknown) {
   const clean = String(imagePath || '').trim();
   if (!/^\/uploads\/[a-zA-Z0-9._-]+$/.test(clean)) {
-    throw new Error('Đường dẫn ảnh mẫu không hợp lệ');
+    throw new HttpError(400, 'Đường dẫn ảnh mẫu không hợp lệ');
   }
   return clean;
 }
@@ -89,10 +90,10 @@ export function normalizePages({ pages, imagePath }: { pages?: unknown; imagePat
       : [];
 
   if (list.length === 0) {
-    throw new Error('Vui lòng tải lên ít nhất 1 ảnh hoặc trang PDF mẫu');
+    throw new HttpError(400, 'Vui lòng tải lên ít nhất 1 ảnh hoặc trang PDF mẫu');
   }
   if (list.length > MAX_PAGES_PER_VERSION) {
-    throw new Error(`Mỗi phiên bản chỉ hỗ trợ tối đa ${MAX_PAGES_PER_VERSION} trang / mặt in`);
+    throw new HttpError(400, `Mỗi phiên bản chỉ hỗ trợ tối đa ${MAX_PAGES_PER_VERSION} trang / mặt in`);
   }
 
   return list.map((p, idx) => ({
@@ -106,7 +107,7 @@ export function validatePinOrEmpty(pin: unknown) {
   const clean = String(pin || '').trim();
   if (!clean) return '';
   if (!/^\d{4}$/.test(clean)) {
-    throw new Error('Mã PIN bảo vệ link phải gồm đúng 4 chữ số');
+    throw new HttpError(400, 'Mã PIN bảo vệ link phải gồm đúng 4 chữ số');
   }
   return hashPassword(clean);
 }

@@ -1,7 +1,9 @@
+import { HttpError } from './http-error.js';
 import type * as Rows from './postgres/rows.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { listBackups } from './backup.js';
+import { isEmailOtpConfigured } from './otp.js';
 import { StoreBase } from './store-base.js';
 import {
   nowIso, uid,
@@ -34,6 +36,11 @@ export class AdministrationStore extends StoreBase {
       price_1m: Math.max(0, Math.round(Number(map.price_1m || process.env.PRO_PRICE_1M || 99000))),
       price_6m: Math.max(0, Math.round(Number(map.price_6m || process.env.PRO_PRICE_6M || 499000))),
       price_1y: Math.max(0, Math.round(Number(map.price_1y || process.env.PRO_PRICE_1Y || 890000))),
+      legal_entity_name: map.legal_entity_name ?? process.env.LEGAL_ENTITY_NAME ?? '',
+      legal_tax_id: map.legal_tax_id ?? process.env.LEGAL_TAX_ID ?? '',
+      legal_address: map.legal_address ?? process.env.LEGAL_ADDRESS ?? '',
+      legal_email: map.legal_email ?? process.env.LEGAL_EMAIL ?? '',
+      legal_representative: map.legal_representative ?? process.env.LEGAL_REPRESENTATIVE ?? '',
     };
   }
 
@@ -48,27 +55,66 @@ export class AdministrationStore extends StoreBase {
 
   updateAdminSettings(data: Record<string, unknown>) {
     const ts = nowIso();
-    const pairs = [
-      ['billing_bank_bin', String(data.billing_bank_bin ?? '').trim()],
-      ['billing_bank_account', String(data.billing_bank_account ?? '').replace(/\s+/g, '')],
-      ['billing_bank_owner', String(data.billing_bank_owner ?? '').trim().toUpperCase()],
-      ['support_phone', String(data.support_phone ?? '').trim()],
-      ['price_1m', String(Math.max(1000, Math.round(Number(data.price_1m) || 99000)))],
-      ['price_6m', String(Math.max(1000, Math.round(Number(data.price_6m) || 499000)))],
-      ['price_1y', String(Math.max(1000, Math.round(Number(data.price_1y) || 890000)))],
-      ['telegram_bot_token', String(data.telegram_bot_token ?? '').trim()],
-      ['telegram_chat_id', String(data.telegram_chat_id ?? '').trim()],
-    ];
-    this._tx(() => {
-      const stmt = this.db.prepare(`
-        INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-      `);
-      for (const [k, v] of pairs) {
-        stmt.run(k, v, ts);
+    const has = (key: string) => Object.prototype.hasOwnProperty.call(data, key) && data[key] !== undefined;
+    const optStr = (key: string) => {
+      const raw = data[key];
+      if (raw !== null && typeof raw !== 'string' && typeof raw !== 'number') {
+        throw new HttpError(400, `Giá trị cấu hình ${key} không hợp lệ`);
       }
-    });
+      const val = String(raw ?? '').trim();
+      if (val.length > 250) {
+        throw new HttpError(400, `Trường ${key} không được vượt quá 250 ký tự`);
+      }
+      return val;
+    };
+    const optPrice = (key: string, fallback: number) => {
+      const raw = data[key];
+      return String(Math.max(1000, Math.round(Number(raw) || fallback)));
+    };
+
+    const pairs: Array<[string, string]> = [];
+    if (has('billing_bank_bin')) pairs.push(['billing_bank_bin', optStr('billing_bank_bin')]);
+    if (has('billing_bank_account')) pairs.push(['billing_bank_account', optStr('billing_bank_account').replace(/\s+/g, '')]);
+    if (has('billing_bank_owner')) pairs.push(['billing_bank_owner', optStr('billing_bank_owner').toUpperCase()]);
+    if (has('support_phone')) pairs.push(['support_phone', optStr('support_phone')]);
+    if (has('price_1m')) pairs.push(['price_1m', optPrice('price_1m', 99000)]);
+    if (has('price_6m')) pairs.push(['price_6m', optPrice('price_6m', 499000)]);
+    if (has('price_1y')) pairs.push(['price_1y', optPrice('price_1y', 890000)]);
+    if (has('telegram_bot_token')) pairs.push(['telegram_bot_token', optStr('telegram_bot_token')]);
+    if (has('telegram_chat_id')) pairs.push(['telegram_chat_id', optStr('telegram_chat_id')]);
+    if (has('legal_entity_name')) pairs.push(['legal_entity_name', optStr('legal_entity_name')]);
+    if (has('legal_tax_id')) pairs.push(['legal_tax_id', optStr('legal_tax_id')]);
+    if (has('legal_address')) pairs.push(['legal_address', optStr('legal_address')]);
+    if (has('legal_email')) {
+      const legalEmail = optStr('legal_email');
+      if (legalEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(legalEmail)) {
+        throw new HttpError(400, 'Email pháp lý không đúng định dạng');
+      }
+      pairs.push(['legal_email', legalEmail]);
+    }
+    if (has('legal_representative')) pairs.push(['legal_representative', optStr('legal_representative')]);
+
+    if (pairs.length > 0) {
+      this._tx(() => {
+        const stmt = this.db.prepare(`
+          INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+        `);
+        for (const [k, v] of pairs) {
+          stmt.run(k, v, ts);
+        }
+      });
+    }
     return this.getAdminSettings();
+  }
+
+  listAllBillingTransactions() {
+    return this.db.prepare<Rows.BillingTransactionsRow & { workspace_name: string; workspace_slug: string; owner_email: string }>(`
+      SELECT bt.*, w.name AS workspace_name, w.slug AS workspace_slug, w.owner_email
+      FROM billing_transactions bt
+      JOIN workspaces w ON w.id = bt.workspace_id
+      ORDER BY bt.created_at DESC
+    `).all();
   }
 
   async _sendTelegramMessage(chatId: string, text: unknown) {
@@ -185,7 +231,7 @@ export class AdministrationStore extends StoreBase {
         raw_plan: ws.plan || 'free',
         plan_expires_at: ws.plan_expires_at || '',
         plan_expired: eff.expired,
-        expiring_soon: Boolean(eff.isPro && eff.daysRemaining !== null && eff.daysRemaining <= 7),
+        expiring_soon: Boolean(!ws.is_suspended && eff.isPro && eff.daysRemaining !== null && eff.daysRemaining <= 7),
         days_remaining: eff.daysRemaining,
         active_projects: prjRow?.active_count || 0,
         total_projects: prjRow?.total_count || 0,
@@ -212,11 +258,92 @@ export class AdministrationStore extends StoreBase {
       LIMIT 120
     `).all();
 
-    const curMonthPrefix = new Date().toISOString().slice(0, 7);
+    const settings = this.getAdminSettings();
+    const nowDate = new Date();
+    const monthBuckets = Array.from({ length: 6 }, (_, index) => {
+      const dt = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth() - (5 - index), 1));
+      const month = dt.toISOString().slice(0, 7);
+      return { month, label: `T${dt.getUTCMonth() + 1}` };
+    });
+    const curMonthPrefix = monthBuckets[5].month;
     const totalRevenueRow = this.db.prepare<{ total: number }>('SELECT COALESCE(SUM(amount), 0) AS total FROM billing_transactions').get();
     const monthRevenueRow = this.db
       .prepare<{ total: number }>('SELECT COALESCE(SUM(amount), 0) AS total FROM billing_transactions WHERE substr(created_at, 1, 7) = ?')
       .get(curMonthPrefix);
+    const monthlyRows = this.db
+      .prepare<{ ym: string; gross: number; refunded: number; net: number; tx_count: number }>(`
+        SELECT substr(created_at, 1, 7) AS ym,
+               COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) AS gross,
+               COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END), 0) AS refunded,
+               COALESCE(SUM(amount), 0) AS net,
+               COUNT(*) FILTER (WHERE amount > 0) AS tx_count
+        FROM billing_transactions
+        WHERE substr(created_at, 1, 7) >= ?
+        GROUP BY substr(created_at, 1, 7)
+      `)
+      .all(monthBuckets[0].month);
+    const monthlyMap = new Map(monthlyRows.map((row) => [row.ym, row]));
+    const revenueByMonth = monthBuckets.map(({ month, label }) => {
+      const row = monthlyMap.get(month);
+      return {
+        month,
+        label,
+        gross: Number(row?.gross || 0),
+        refunded: Number(row?.refunded || 0),
+        net: Number(row?.net || 0),
+        txCount: Number(row?.tx_count || 0),
+      };
+    });
+    const previousMonthRevenue = revenueByMonth[4]?.net || 0;
+
+    const projectStatusRow = this.db
+      .prepare<{ approved_count: number; pending_count: number; changes_count: number }>(`
+        SELECT
+          COUNT(*) FILTER (WHERE status IN ('approved', 'completed')) AS approved_count,
+          COUNT(*) FILTER (WHERE status = 'pending_review') AS pending_count,
+          COUNT(*) FILTER (WHERE status = 'changes_requested') AS changes_count
+        FROM projects
+        WHERE status <> 'cancelled'
+      `)
+      .get();
+
+    const latestProTxRows = this.db
+      .prepare<{ workspace_id: string; amount: number; days: number }>(`
+        SELECT DISTINCT ON (workspace_id) workspace_id, amount, days
+        FROM billing_transactions
+        WHERE amount > 0
+        ORDER BY workspace_id, created_at DESC
+      `)
+      .all();
+    const latestProTxMap = new Map(latestProTxRows.map((row) => [row.workspace_id, row]));
+
+    const payosOrders = this.db
+      .prepare<{
+        order_code: number;
+        workspace_id: string;
+        term: string;
+        days: number;
+        amount: number;
+        status: string;
+        created_at: string;
+        paid_at: string;
+        workspace_name: string;
+        workspace_slug: string;
+        owner_email: string;
+        workspace_phone: string;
+      }>(`
+        SELECT po.order_code, po.workspace_id, po.term, po.days, po.amount, po.status,
+               po.created_at::text AS created_at, COALESCE(po.paid_at::text, '') AS paid_at,
+               w.name AS workspace_name, w.slug AS workspace_slug, w.owner_email, w.phone AS workspace_phone
+        FROM payos_orders po
+        JOIN workspaces w ON w.id = po.workspace_id
+        ORDER BY po.created_at DESC, po.order_code DESC
+        LIMIT 50
+      `)
+      .all();
+    const pendingPayosRow = this.db
+      .prepare<{ count: number }>("SELECT COUNT(*) AS count FROM payos_orders WHERE status = 'PENDING'")
+      .get();
 
     const uploadScan = this._scanOrphanUploads(60_000);
     const dataDir = this.uploadsDir ? path.dirname(this.uploadsDir) : '';
@@ -225,14 +352,36 @@ export class AdministrationStore extends StoreBase {
     const disk = this._getDiskStats(dataDir);
 
     const realWorkspaces = workspaces.filter((w) => !w.is_demo);
+    const activeProList = realWorkspaces.filter((w) => w.plan === 'pro' && !w.is_suspended);
+    const proWorkspaces = activeProList.length;
+    const freeWorkspaces = realWorkspaces.filter((w) => w.plan === 'free' && !w.plan_expired && !w.is_suspended).length;
+    const expiredProWorkspaces = realWorkspaces.filter((w) => w.plan_expired && !w.is_suspended).length;
+    const conversionRatePct = realWorkspaces.length > 0 ? Math.round((proWorkspaces / realWorkspaces.length) * 1000) / 10 : 0;
+    const estimatedMrr = activeProList.reduce((sum, ws) => {
+      const tx = latestProTxMap.get(ws.id);
+      if (tx && tx.amount > 0) {
+        return sum + Math.round(Number(tx.amount) / Math.max(1, Number(tx.days || 30) / 30));
+      }
+      return sum + (settings.price_1m || 99000);
+    }, 0);
+
     return {
       stats: {
         totalWorkspaces: realWorkspaces.length,
-        proWorkspaces: realWorkspaces.filter((w) => w.plan === 'pro').length,
+        proWorkspaces,
+        freeWorkspaces,
+        expiredProWorkspaces,
         expiringPro: realWorkspaces.filter((w) => w.expiring_soon).length,
         suspendedWorkspaces: realWorkspaces.filter((w) => w.is_suspended).length,
+        conversionRatePct,
+        estimatedMrr,
+        previousMonthRevenue,
         pendingUpgrades: upgradeRequests.filter((r) => r.status === 'pending').length,
+        pendingPayosOrders: Number(pendingPayosRow?.count || 0),
         totalProjects: workspaces.reduce((sum, w) => sum + w.total_projects, 0),
+        approvedProjects: Number(projectStatusRow?.approved_count || 0),
+        pendingReviewProjects: Number(projectStatusRow?.pending_count || 0),
+        changesRequestedProjects: Number(projectStatusRow?.changes_count || 0),
         storageBytes: uploadScan.totalBytes,
         fileCount: uploadScan.totalFiles,
         orphanCount: uploadScan.orphanFiles.length,
@@ -244,6 +393,8 @@ export class AdministrationStore extends StoreBase {
       workspaces,
       upgradeRequests,
       billingTransactions,
+      payosOrders,
+      revenueByMonth,
       systemHealth: {
         dbBytes,
         uploadsBytes: uploadScan.totalBytes,
@@ -253,8 +404,12 @@ export class AdministrationStore extends StoreBase {
         backups,
         disk,
         trustProxyEnabled: process.env.TRUST_PROXY === '1',
+        payosLiveEnabled: process.env.PAYOS_LIVE_ENABLED === '1',
+        turnstileEnabled: Boolean(process.env.TURNSTILE_SITE_KEY && process.env.TURNSTILE_SECRET && process.env.TURNSTILE_HOSTNAME),
+        emailOtpEnabled: isEmailOtpConfigured(),
+        telegramConfigured: Boolean(settings.telegram_bot_token && settings.telegram_chat_id),
       },
-      settings: this.getAdminSettings(),
+      settings,
     };
   }
 
@@ -297,10 +452,10 @@ export class AdministrationStore extends StoreBase {
 
   suspendWorkspace(workspaceId: string, suspended = true) {
     if (workspaceId === 'ws_default') {
-      throw new Error('Không thể tạm khóa Xưởng Demo dùng chung');
+      throw new HttpError(400, 'Không thể tạm khóa Xưởng Demo dùng chung');
     }
     const ws = this.db.prepare<Rows.WorkspacesRow>('SELECT * FROM workspaces WHERE id = ?').get(workspaceId);
-    if (!ws) throw new Error('Không tìm thấy xưởng');
+    if (!ws) throw new HttpError(404, 'Không tìm thấy xưởng');
     const next = suspended ? 1 : 0;
     this.db.prepare('UPDATE workspaces SET is_suspended = ? WHERE id = ?').run(next, workspaceId);
     if (next) {
@@ -311,11 +466,11 @@ export class AdministrationStore extends StoreBase {
 
   updateWorkspaceSubscription(workspaceId: string, { action = 'activate_pro', days = 30, term = '', amount = null, note = '', requestId, bankReference, actor = 'CEO / Admin' }: SubscriptionUpdate) {
     if (workspaceId === 'ws_default') {
-      throw new Error('Không chỉnh sửa gói cho Xưởng Demo dùng chung');
+      throw new HttpError(400, 'Không chỉnh sửa gói cho Xưởng Demo dùng chung');
     }
     return this._tx(() => {
       const ws = this.db.prepare<Rows.WorkspacesRow>('SELECT * FROM workspaces WHERE id = ?').get(workspaceId);
-      if (!ws) throw new Error('Không tìm thấy xưởng');
+      if (!ws) throw new HttpError(404, 'Không tìm thấy xưởng');
 
       const cfg = this.getPublicBillingConfig();
       const pendingReq = this.db
@@ -324,9 +479,12 @@ export class AdministrationStore extends StoreBase {
       if (action !== 'activate_pro' && action !== 'set_free') {
         throw Object.assign(new Error('Thao tác điều chỉnh gói không hợp lệ.'), { statusCode: 400 });
       }
+      if (action === 'activate_pro' && term !== undefined && term !== '' && !['1m', '6m', '1y'].includes(term)) {
+        throw Object.assign(new Error('Kỳ hạn gói không hợp lệ.'), { statusCode: 400 });
+      }
       const reference = String(bankReference ?? '').trim().toUpperCase();
       if (action !== 'set_free' && (typeof bankReference !== 'string' || !reference || reference.length > 100)) {
-        throw new Error('Nhập mã giao dịch ngân hàng, tối đa 100 ký tự.');
+        throw new HttpError(400, 'Nhập mã giao dịch ngân hàng, tối đa 100 ký tự.');
       }
       if (reference && this.db.prepare('SELECT 1 FROM billing_transactions WHERE bank_reference = ?').get(reference)) {
         throw Object.assign(new Error('Giao dịch ngân hàng này đã được ghi sổ.'), { statusCode: 409 });
@@ -389,7 +547,7 @@ export class AdministrationStore extends StoreBase {
     const info = this.db
       .prepare("UPDATE upgrade_requests SET status = 'rejected', updated_at = ? WHERE id = ? AND status = 'pending'")
       .run(nowIso(), requestId);
-    if (info.changes === 0) throw new Error('Không tìm thấy yêu cầu đang chờ duyệt');
+    if (info.changes === 0) throw new HttpError(404, 'Không tìm thấy yêu cầu đang chờ duyệt');
     return true;
   }
 
