@@ -1,8 +1,4 @@
-/* ==========================================================================
-   ChốtMẫu v15 — Review Flagship (/p/:token) & Executive Admin Console (/admin)
-   ========================================================================== */
 
-/* --- Review Page (/p/:token) — Mobile-First Zalo Experience --- */
 body.review-page-pad {
   background: var(--cm-bg);
 }
@@ -54,7 +50,6 @@ body.review-page-pad.has-mobile-bar {
   min-width: 0;
 }
 
-/* Dark Prepress Stage for Customer Touch Pinning */
 #review-artwork-stage {
   background: var(--cm-stage-bg);
   border: 1px solid var(--cm-line-2);
@@ -157,7 +152,6 @@ body.review-page-pad.has-mobile-bar {
   font-size: 12px;
 }
 
-/* VietQR Deposit Card */
 .deposit-card {
   background: var(--cm-surface);
   border: 1px solid color-mix(in srgb, var(--cm-accent) 28%, transparent);
@@ -176,7 +170,6 @@ body.review-page-pad.has-mobile-bar {
   margin-top: 12px;
 }
 
-/* Sticky Mobile Bottom Action Bar (Backdrop Blur + Safe Area) */
 #mobile-approve-bar,
 .mobile-approve-bar {
   display: none;
@@ -203,7 +196,6 @@ body.review-page-pad.has-mobile-bar {
   font-weight: 700;
 }
 
-/* --- Admin Console (/admin) --- */
 #admin-main {
   max-width: 1240px;
 }
@@ -282,7 +274,6 @@ body.review-page-pad.has-mobile-bar {
   flex: none;
 }
 
-/* --- Responsive Breakpoints --- */
 @media (min-width: 640px) {
   .deposit-grid {
     grid-template-columns: 192px 1fr;
