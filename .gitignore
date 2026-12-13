@@ -33,6 +33,7 @@ vault/
 !/docker-compose.yml
 !/package.json
 !/pnpm-lock.yaml
+!/README.md
 !/src/
 !/public/
 !/test/
@@ -47,3 +48,4 @@ __pycache__/
 !/docs/
 /docs/*
 !/docs/deployment.md
+!/docs/screenshots/
