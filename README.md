@@ -1,5 +1,7 @@
 # ChốtMẫu
 
+**Tiếng Việt** · [English](README.en.md)
+
 > Cổng duyệt maket, tách PDF nhiều trang, ghim tọa độ sửa trực tiếp qua link Zalo, ký tay khóa bản in và thu cọc VietQR dành cho xưởng in ấn, bảng hiệu và thi công B2B.
 
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B%20%2F%20Docker%2026-339933?logo=node.js&logoColor=white)](#cài-đặt--chạy-cục-bộ)
